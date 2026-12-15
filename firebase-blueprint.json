@@ -94,11 +94,23 @@
         },
         "unitPrice": {
           "type": "number",
-          "description": "Unit sale price."
+          "description": "Effective unit sale price."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Optional sum of item subtotals before discounts."
+        },
+        "discountTotal": {
+          "type": "number",
+          "description": "Optional total discount amount applied across line items."
+        },
+        "items": {
+          "type": "array",
+          "description": "Optional bounded list (1-20) of itemized products with individual % discounts."
         },
         "total": {
           "type": "number",
-          "description": "Total transaction amount."
+          "description": "Final transaction amount after all item discounts."
         },
         "paymentType": {
           "type": "string",
@@ -158,6 +170,68 @@
         "customerName",
         "saleDate",
         "createdAt"
+      ]
+    },
+    "SaleItem": {
+      "title": "SaleItem",
+      "description": "Individual product line item inside a Sale document with optional percentage discount.",
+      "type": "object",
+      "properties": {
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Product name or description."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["tenis", "ropa", "accesorios"],
+          "description": "Product category."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Units sold (1 to 999)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Original unit price before discount."
+        },
+        "discountEnabled": {
+          "type": "boolean",
+          "description": "Whether percentage discount is active for this product."
+        },
+        "discountPercent": {
+          "type": "number",
+          "description": "Discount percentage (0 to 100)."
+        },
+        "finalUnitPrice": {
+          "type": "number",
+          "description": "Unit price after discount."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Line subtotal before discount."
+        },
+        "discountAmount": {
+          "type": "number",
+          "description": "Total discount amount for this line."
+        },
+        "lineTotal": {
+          "type": "number",
+          "description": "Final payable line total after discount."
+        }
+      },
+      "required": [
+        "concept",
+        "category",
+        "quantity",
+        "unitPrice",
+        "discountEnabled",
+        "discountPercent",
+        "finalUnitPrice",
+        "subtotal",
+        "discountAmount",
+        "lineTotal"
       ]
     },
     "Payment": {

@@ -27,6 +27,7 @@ import type {
   DashboardPeriod,
   Payment,
   Sale,
+  SaleItem,
 } from './types/store';
 import { isAllowedUserEmail } from './utils/ledger';
 import {
@@ -223,6 +224,23 @@ export default function App() {
       (snap) => {
         const rows: Sale[] = snap.docs.map((d) => {
           const data = d.data();
+          const parsedItems: SaleItem[] | undefined = Array.isArray(data.items)
+            ? data.items
+                .filter((raw): raw is Record<string, unknown> => Boolean(raw) && typeof raw === 'object')
+                .map((raw) => ({
+                  concept: String(raw.concept ?? ''),
+                  category: (raw.category as SaleItem['category']) ?? 'tenis',
+                  quantity: Number(raw.quantity ?? 1),
+                  unitPrice: Number(raw.unitPrice ?? 0),
+                  discountEnabled: Boolean(raw.discountEnabled),
+                  discountPercent: Number(raw.discountPercent ?? 0),
+                  finalUnitPrice: Number(raw.finalUnitPrice ?? raw.unitPrice ?? 0),
+                  subtotal: Number(raw.subtotal ?? 0),
+                  discountAmount: Number(raw.discountAmount ?? 0),
+                  lineTotal: Number(raw.lineTotal ?? 0),
+                }))
+            : undefined;
+
           return {
             id: d.id,
             ownerId: String(data.ownerId ?? uid),
@@ -230,6 +248,11 @@ export default function App() {
             category: (data.category as Sale['category']) ?? 'tenis',
             quantity: Number(data.quantity ?? 1),
             unitPrice: Number(data.unitPrice ?? 0),
+            ...(typeof data.subtotal === 'number' ? { subtotal: Number(data.subtotal) } : {}),
+            ...(typeof data.discountTotal === 'number'
+              ? { discountTotal: Number(data.discountTotal) }
+              : {}),
+            ...(parsedItems && parsedItems.length > 0 ? { items: parsedItems } : {}),
             total: Number(data.total ?? 0),
             paymentType: (data.paymentType as Sale['paymentType']) ?? 'contado',
             paymentMethod: (data.paymentMethod as Sale['paymentMethod']) ?? 'efectivo',

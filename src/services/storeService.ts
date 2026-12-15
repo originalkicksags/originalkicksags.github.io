@@ -122,7 +122,7 @@ export async function createSaleFs(
     const batch = writeBatch(db);
     const saleRef = doc(db, 'sales', saleId);
 
-    batch.set(saleRef, {
+    const saleDocPayload: Record<string, unknown> = {
       ownerId,
       concept: saleData.concept.trim(),
       category: saleData.category,
@@ -137,7 +137,30 @@ export async function createSaleFs(
       customerName: linkedCustomer ? linkedCustomer.name : saleData.customerName,
       saleDate: saleData.saleDate,
       createdAt: serverTimestamp(),
-    });
+    };
+
+    if (typeof saleData.subtotal === 'number' && Number.isFinite(saleData.subtotal)) {
+      saleDocPayload.subtotal = roundMoney(saleData.subtotal);
+    }
+    if (typeof saleData.discountTotal === 'number' && Number.isFinite(saleData.discountTotal)) {
+      saleDocPayload.discountTotal = roundMoney(Math.max(0, saleData.discountTotal));
+    }
+    if (Array.isArray(saleData.items) && saleData.items.length > 0) {
+      saleDocPayload.items = saleData.items.map((item) => ({
+        concept: item.concept.trim(),
+        category: item.category,
+        quantity: item.quantity,
+        unitPrice: roundMoney(item.unitPrice),
+        discountEnabled: Boolean(item.discountEnabled),
+        discountPercent: roundMoney(Math.max(0, Math.min(100, item.discountPercent))),
+        finalUnitPrice: roundMoney(Math.max(0, item.finalUnitPrice)),
+        subtotal: roundMoney(item.subtotal),
+        discountAmount: roundMoney(Math.max(0, item.discountAmount)),
+        lineTotal: roundMoney(Math.max(0, item.lineTotal)),
+      }));
+    }
+
+    batch.set(saleRef, saleDocPayload);
 
     if (linkedCustomer) {
       const updated = applySaleToCustomer(linkedCustomer, saleData.total, saleData.creditAmount);

@@ -5,8 +5,11 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_TYPE_LABELS,
   formatCurrency,
+  formatDiscountPercent,
   formatFullDate,
   getCustomerCreditStatus,
+  getSaleItems,
+  getSaleTotals,
   getTodayDateString,
   roundMoney,
 } from './ledger';
@@ -294,8 +297,57 @@ export function buildCustomerStatementPdf(
     y += 12;
   } else {
     for (const sale of customerSales) {
-      const conceptLines = doc.splitTextToSize(sale.concept, 69);
-      const rowHeight = Math.max(10.5, conceptLines.length * 4 + 6.5);
+      const items = getSaleItems(sale);
+      const totals = getSaleTotals(sale);
+      const isMultiItem = items.length > 1;
+
+      let rowHeight = 11;
+      let singleConceptLines: string[] = [];
+      let singleSubLines: string[] = [];
+      let multiItemWrappedBlocks: { lines: string[]; hasDiscount: boolean }[] = [];
+
+      if (!isMultiItem) {
+        const item = items[0];
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.3);
+        singleConceptLines = doc.splitTextToSize(item.concept, 66);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        const subText =
+          item.discountEnabled && item.discountPercent > 0
+            ? `${CATEGORY_LABELS[item.category]} · ${item.quantity} x ${formatCurrency(item.unitPrice)} (-${formatDiscountPercent(item.discountPercent)} = ${formatCurrency(item.finalUnitPrice)})`
+            : `${CATEGORY_LABELS[item.category]} · ${item.quantity} x ${formatCurrency(item.unitPrice)}`;
+        singleSubLines = doc.splitTextToSize(subText, 66);
+
+        rowHeight = Math.max(
+          11,
+          singleConceptLines.length * 3.8 + singleSubLines.length * 3.3 + 4.8,
+        );
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        let totalSubLines = 0;
+        multiItemWrappedBlocks = items.map((item) => {
+          const discPart =
+            item.discountEnabled && item.discountPercent > 0
+              ? ` (-${formatDiscountPercent(item.discountPercent)}, ${formatCurrency(item.finalUnitPrice)} c/u)`
+              : '';
+          const text = `- ${item.quantity}x ${item.concept}${discPart}: ${formatCurrency(item.lineTotal)}`;
+          const lines = doc.splitTextToSize(text, 66);
+          totalSubLines += lines.length;
+          return {
+            lines,
+            hasDiscount: item.discountEnabled && item.discountPercent > 0,
+          };
+        });
+        rowHeight = Math.max(12.5, 4.4 + totalSubLines * 3.3 + 4.6);
+      }
+
+      if (totals.hasDiscount) {
+        rowHeight = Math.max(rowHeight, 12.5);
+      }
+
       ensureSpace(rowHeight + 2, drawSalesHeader);
 
       const textY = y + 4.8;
@@ -304,20 +356,32 @@ export function buildCustomerStatementPdf(
       doc.setTextColor(...COLOR_MUTED);
       doc.text(formatFullDate(sale.saleDate), marginX + 2.5, textY);
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.3);
-      doc.setTextColor(...COLOR_INK);
-      doc.text(conceptLines, marginX + 27, textY);
+      if (!isMultiItem) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.3);
+        doc.setTextColor(...COLOR_INK);
+        doc.text(singleConceptLines, marginX + 27, textY);
 
-      const subY = textY + conceptLines.length * 3.8 + 0.5;
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.2);
-      doc.setTextColor(...COLOR_MUTED);
-      doc.text(
-        `${CATEGORY_LABELS[sale.category]} · ${sale.quantity} x ${formatCurrency(sale.unitPrice)}`,
-        marginX + 27,
-        subY,
-      );
+        const subY = textY + singleConceptLines.length * 3.8 + 0.4;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        doc.setTextColor(...(totals.hasDiscount ? COLOR_EMERALD : COLOR_MUTED));
+        doc.text(singleSubLines, marginX + 27, subY);
+      } else {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.1);
+        doc.setTextColor(...COLOR_INK);
+        doc.text(`Compra (${items.length} artículos)`, marginX + 27, textY);
+
+        let itemY = textY + 4;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        for (const block of multiItemWrappedBlocks) {
+          doc.setTextColor(...(block.hasDiscount ? COLOR_EMERALD : COLOR_MUTED));
+          doc.text(block.lines, marginX + 27, itemY);
+          itemY += block.lines.length * 3.3;
+        }
+      }
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.8);
@@ -347,6 +411,17 @@ export function buildCustomerStatementPdf(
       doc.text(formatCurrency(sale.total), marginX + contentWidth - 2.5, textY, {
         align: 'right',
       });
+      if (totals.hasDiscount) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.8);
+        doc.setTextColor(...COLOR_EMERALD);
+        doc.text(
+          `Desc. -${formatCurrency(totals.discountTotal)}`,
+          marginX + contentWidth - 2.5,
+          textY + 3.8,
+          { align: 'right' },
+        );
+      }
 
       y += rowHeight;
       doc.setDrawColor(...COLOR_BORDER);
@@ -457,11 +532,19 @@ export function buildSaleTicketPdf(
   const marginX = 6;
   const innerWidth = ticketWidth - marginX * 2;
 
+  const items = getSaleItems(sale);
+  const totals = getSaleTotals(sale);
+
   // Measure wrapped text height first so receipt height matches content tightly
-  const measureDoc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [ticketWidth, 180] });
+  const measureDoc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [ticketWidth, 240] });
   measureDoc.setFont('helvetica', 'bold');
-  measureDoc.setFontSize(9.5);
-  const conceptLines = measureDoc.splitTextToSize(sale.concept, innerWidth);
+  measureDoc.setFontSize(8.8);
+  const measuredItems = items.map((item) => {
+    const conceptLines = measureDoc.splitTextToSize(item.concept, innerWidth);
+    const hasItemDiscount = item.discountEnabled && item.discountPercent > 0;
+    return { item, conceptLines, hasItemDiscount };
+  });
+
   measureDoc.setFont('helvetica', 'normal');
   measureDoc.setFontSize(8.5);
   const clientLines = measureDoc.splitTextToSize(sale.customerName, innerWidth - 14);
@@ -471,13 +554,32 @@ export function buildSaleTicketPdf(
   const hasLinkedCustomer = Boolean(customer);
   const hasCreditLimit = Boolean(customer && customer.creditLimit > 0);
 
-  let estimatedHeight = 86;
-  estimatedHeight += conceptLines.length * 4.2;
-  estimatedHeight += clientLines.length * 4;
+  // Accurately tally vertical height for every block rendered below
+  let estimatedHeight = 10 + 4.8 + 4.5 + 4.5 + 5; // Header + divider
+  estimatedHeight += clientLines.length * 4 + 0.8;
   if (hasCustomerPhone) estimatedHeight += 4.5;
-  if (isCredit) estimatedHeight += 11;
-  if (hasLinkedCustomer) estimatedHeight += 12;
+  estimatedHeight += 1 + 5 + 4.5; // Divider + item table header
+
+  measuredItems.forEach((entry, idx) => {
+    estimatedHeight += entry.conceptLines.length * 3.8 + 0.8;
+    estimatedHeight += 4.0; // Category + qty x price row
+    if (entry.hasItemDiscount) {
+      estimatedHeight += 4.0; // Discount percentage & final unit price row
+    }
+    if (idx < measuredItems.length - 1) {
+      estimatedHeight += 3.2; // Separator between items
+    }
+  });
+
+  estimatedHeight += 5 + 6; // Divider + spacing
+  if (totals.hasDiscount) {
+    estimatedHeight += 4.2 + 4.5 + 1.5; // Subtotal + total discount
+  }
+  estimatedHeight += 5.5 + 4.5; // TOTAL + Modalidad + Método
+  if (isCredit) estimatedHeight += 4.8 + 4.5;
+  if (hasLinkedCustomer) estimatedHeight += 4.5 + 5 + 4.5;
   if (hasCreditLimit) estimatedHeight += 4.5;
+  estimatedHeight += 5.5 + 5.5 + 4.2 + 10; // Footer + bottom breathing room
 
   const ticketHeight = Math.max(108, Math.ceil(estimatedHeight));
 
@@ -548,35 +650,91 @@ export function buildSaleTicketPdf(
   drawDashedDivider(y);
   y += 5;
 
-  // Item Details
+  // Item Details Header
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(...COLOR_MUTED);
-  doc.text('CONCEPTO', marginX, y);
-  doc.text('IMPORTE', ticketWidth - marginX, y, { align: 'right' });
-
-  y += 4.5;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.2);
-  doc.setTextColor(...COLOR_INK);
-  doc.text(conceptLines, marginX, y);
-  y += conceptLines.length * 4 + 1;
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(...COLOR_MUTED);
   doc.text(
-    `${CATEGORY_LABELS[sale.category]} · ${sale.quantity} x ${formatCurrency(sale.unitPrice)}`,
+    items.length > 1 ? `ARTÍCULOS (${items.length})` : 'CONCEPTO',
     marginX,
     y,
   );
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(...COLOR_INK);
-  doc.text(formatCurrency(sale.total), ticketWidth - marginX, y, { align: 'right' });
+  doc.text('IMPORTE', ticketWidth - marginX, y, { align: 'right' });
+
+  y += 4.5;
+
+  measuredItems.forEach(({ item, conceptLines, hasItemDiscount }, idx) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
+    doc.setTextColor(...COLOR_INK);
+    doc.text(conceptLines, marginX, y);
+    y += conceptLines.length * 3.8 + 0.8;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(...COLOR_MUTED);
+    doc.text(
+      `${CATEGORY_LABELS[item.category]} · ${item.quantity} x ${formatCurrency(item.unitPrice)}`,
+      marginX,
+      y,
+    );
+
+    if (hasItemDiscount) {
+      doc.setTextColor(...COLOR_MUTED);
+      doc.text(formatCurrency(item.subtotal), ticketWidth - marginX, y, { align: 'right' });
+      y += 3.8;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...COLOR_EMERALD);
+      doc.text(
+        `Desc. -${formatDiscountPercent(item.discountPercent)} (${formatCurrency(item.finalUnitPrice)} c/u)`,
+        marginX,
+        y,
+      );
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(...COLOR_INK);
+      doc.text(formatCurrency(item.lineTotal), ticketWidth - marginX, y, { align: 'right' });
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(...COLOR_INK);
+      doc.text(formatCurrency(item.lineTotal), ticketWidth - marginX, y, { align: 'right' });
+    }
+
+    if (idx < measuredItems.length - 1) {
+      y += 2.2;
+      doc.setDrawColor(...COLOR_BORDER);
+      doc.setLineWidth(0.2);
+      doc.line(marginX, y, ticketWidth - marginX, y);
+      y += 3.4;
+    }
+  });
 
   y += 5;
   drawDashedDivider(y);
-  y += 6;
+  y += 5.5;
+
+  // Subtotal & Discount Summary (if any item has discount)
+  if (totals.hasDiscount) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...COLOR_MUTED);
+    doc.text('Subtotal', marginX, y);
+    doc.setTextColor(...COLOR_INK);
+    doc.text(formatCurrency(totals.subtotal), ticketWidth - marginX, y, { align: 'right' });
+
+    y += 4.2;
+    doc.setTextColor(...COLOR_EMERALD);
+    doc.text('Descuento aplicado', marginX, y);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`-${formatCurrency(totals.discountTotal)}`, ticketWidth - marginX, y, {
+      align: 'right',
+    });
+
+    y += 5.2;
+  }
 
   // Total & Payment Breakdown
   doc.setFont('helvetica', 'bold');

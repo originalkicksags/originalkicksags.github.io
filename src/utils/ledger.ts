@@ -10,6 +10,7 @@ import type {
   PaymentType,
   ProductCategory,
   Sale,
+  SaleItem,
   SalesTrendPoint,
 } from '../types/store';
 
@@ -45,7 +46,9 @@ export const SCHEMA_LIMITS = {
   creditLimitMax: 1000000,
   saleConceptMax: 140,
   saleQuantityMax: 999,
+  saleTotalQuantityMax: 9999,
   saleUnitPriceMax: 500000,
+  saleMaxItems: 20,
   paymentNoteMax: 200,
   dateRegex: /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/,
 } as const;
@@ -213,6 +216,264 @@ export function validateSaleInput(input: SaleFormInput): string | null {
     }
   }
   return null;
+}
+
+export interface SaleItemDraft {
+  concept: string;
+  category: ProductCategory;
+  quantity: number;
+  unitPrice: number;
+  discountEnabled: boolean;
+  discountPercent: number;
+}
+
+export interface MultiItemSaleSummary {
+  items: SaleItem[];
+  summaryConcept: string;
+  primaryCategory: ProductCategory;
+  totalQuantity: number;
+  effectiveUnitPrice: number;
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  downPayment: number;
+  creditAmount: number;
+}
+
+export interface MultiItemSaleFormInput {
+  items: SaleItemDraft[];
+  paymentType: PaymentType;
+  paymentMethod: PaymentMethod;
+  downPayment: number;
+  customerId: string;
+  saleDate: string;
+}
+
+export function formatDiscountPercent(percent: number): string {
+  const safe = Number.isFinite(percent) ? roundMoney(Math.max(0, Math.min(100, percent))) : 0;
+  return Number.isInteger(safe) ? `${safe}%` : `${safe}%`;
+}
+
+export function computeSaleItemAmounts(draft: SaleItemDraft): SaleItem {
+  const quantity = Number.isFinite(draft.quantity) ? Math.max(0, Math.floor(draft.quantity)) : 0;
+  const unitPrice = Number.isFinite(draft.unitPrice) ? roundMoney(Math.max(0, draft.unitPrice)) : 0;
+  const discountEnabled = Boolean(draft.discountEnabled);
+  const rawPercent =
+    discountEnabled && Number.isFinite(draft.discountPercent) ? draft.discountPercent : 0;
+  const discountPercent = discountEnabled
+    ? roundMoney(Math.max(0, Math.min(100, rawPercent)))
+    : 0;
+
+  const subtotal = roundMoney(quantity * unitPrice);
+  const finalUnitPrice = discountEnabled
+    ? roundMoney(unitPrice * (1 - discountPercent / 100))
+    : unitPrice;
+  const lineTotal = roundMoney(quantity * finalUnitPrice);
+  const discountAmount = roundMoney(Math.max(0, subtotal - lineTotal));
+
+  return {
+    concept: draft.concept.trim(),
+    category: draft.category,
+    quantity,
+    unitPrice,
+    discountEnabled,
+    discountPercent,
+    finalUnitPrice,
+    subtotal,
+    discountAmount,
+    lineTotal,
+  };
+}
+
+export function buildSaleSummaryConcept(items: Pick<SaleItem, 'concept'>[]): string {
+  if (items.length === 0) return '';
+  const first = items[0].concept.trim();
+  if (items.length === 1) {
+    return first.slice(0, SCHEMA_LIMITS.saleConceptMax);
+  }
+  const suffix = ` (+${items.length - 1} más)`;
+  const maxBase = Math.max(1, SCHEMA_LIMITS.saleConceptMax - suffix.length);
+  const base = first.length > maxBase ? `${first.slice(0, maxBase - 1).trimEnd()}…` : first;
+  return `${base}${suffix}`;
+}
+
+export function computeMultiItemSaleSummary(
+  draftItems: SaleItemDraft[],
+  paymentType: PaymentType,
+  rawDownPayment: number,
+): MultiItemSaleSummary {
+  const items = draftItems.map(computeSaleItemAmounts);
+  const totalQuantity = items.reduce((acc, item) => acc + item.quantity, 0);
+  const subtotal = roundMoney(items.reduce((acc, item) => acc + item.subtotal, 0));
+  const total = roundMoney(items.reduce((acc, item) => acc + item.lineTotal, 0));
+  const discountTotal = roundMoney(Math.max(0, subtotal - total));
+
+  const downPayment =
+    paymentType === 'contado' ? total : roundMoney(Math.max(0, rawDownPayment));
+  const creditAmount = paymentType === 'contado' ? 0 : roundMoney(total - downPayment);
+
+  const summaryConcept = buildSaleSummaryConcept(items);
+  const primaryCategory: ProductCategory = items[0]?.category ?? 'tenis';
+
+  let effectiveUnitPrice = 0;
+  if (items.length === 1) {
+    effectiveUnitPrice =
+      items[0].finalUnitPrice > 0 ? items[0].finalUnitPrice : items[0].unitPrice;
+  } else if (totalQuantity > 0 && total > 0) {
+    effectiveUnitPrice = Math.max(
+      0.01,
+      Math.min(SCHEMA_LIMITS.saleUnitPriceMax, roundMoney(total / totalQuantity)),
+    );
+  } else if (items[0]) {
+    effectiveUnitPrice = items[0].unitPrice;
+  }
+
+  return {
+    items,
+    summaryConcept,
+    primaryCategory,
+    totalQuantity,
+    effectiveUnitPrice,
+    subtotal,
+    discountTotal,
+    total,
+    downPayment,
+    creditAmount,
+  };
+}
+
+export function validateMultiItemSaleInput(input: MultiItemSaleFormInput): string | null {
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    return 'Agrega al menos un artículo a la venta.';
+  }
+  if (input.items.length > SCHEMA_LIMITS.saleMaxItems) {
+    return `Una venta puede incluir máximo ${SCHEMA_LIMITS.saleMaxItems} artículos.`;
+  }
+
+  const multiple = input.items.length > 1;
+  let totalQuantity = 0;
+
+  for (let i = 0; i < input.items.length; i += 1) {
+    const item = input.items[i];
+    const prefix = multiple ? `Artículo #${i + 1}: ` : '';
+    const concept = item.concept.trim();
+    if (!concept) return `${prefix}Describe el producto o concepto.`;
+    if (concept.length > SCHEMA_LIMITS.saleConceptMax) {
+      return `${prefix}El concepto no puede exceder ${SCHEMA_LIMITS.saleConceptMax} caracteres.`;
+    }
+    if (
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1 ||
+      item.quantity > SCHEMA_LIMITS.saleQuantityMax
+    ) {
+      return `${prefix}La cantidad debe ser un número entero entre 1 y ${SCHEMA_LIMITS.saleQuantityMax}.`;
+    }
+    if (
+      !Number.isFinite(item.unitPrice) ||
+      item.unitPrice <= 0 ||
+      item.unitPrice > SCHEMA_LIMITS.saleUnitPriceMax
+    ) {
+      return `${prefix}El precio unitario debe ser mayor a $0.`;
+    }
+    if (item.discountEnabled) {
+      if (
+        !Number.isFinite(item.discountPercent) ||
+        item.discountPercent <= 0 ||
+        item.discountPercent > 100
+      ) {
+        return `${prefix}El descuento debe ser un porcentaje mayor a 0% y máximo 100%.`;
+      }
+    }
+    totalQuantity += item.quantity;
+  }
+
+  if (totalQuantity > SCHEMA_LIMITS.saleTotalQuantityMax) {
+    return `La cantidad total de artículos no puede exceder ${SCHEMA_LIMITS.saleTotalQuantityMax}.`;
+  }
+
+  if (!SCHEMA_LIMITS.dateRegex.test(input.saleDate)) {
+    return 'Selecciona una fecha de venta válida.';
+  }
+
+  const summary = computeMultiItemSaleSummary(
+    input.items,
+    input.paymentType,
+    input.downPayment,
+  );
+  if (summary.total <= 0) {
+    return 'El total final de la venta debe ser mayor a $0.';
+  }
+
+  if (input.paymentType === 'credito') {
+    if (!input.customerId.trim()) {
+      return 'Selecciona un cliente para registrar una venta a crédito directo.';
+    }
+    if (!Number.isFinite(input.downPayment) || input.downPayment < 0) {
+      return 'El enganche no puede ser negativo.';
+    }
+    if (summary.downPayment >= summary.total) {
+      return 'Si el pago cubre el 100% del total, regístrala como venta de Contado.';
+    }
+    if (summary.creditAmount <= 0) {
+      return 'El saldo a crédito debe ser mayor a $0.';
+    }
+  }
+
+  return null;
+}
+
+export function getSaleItems(sale: Sale): SaleItem[] {
+  if (Array.isArray(sale.items) && sale.items.length > 0) {
+    return sale.items;
+  }
+  const subtotal = roundMoney(sale.subtotal ?? sale.total);
+  const discountAmount = roundMoney(Math.max(0, subtotal - sale.total));
+  const unitPrice = roundMoney(sale.unitPrice);
+  const finalUnitPrice =
+    sale.quantity > 0 ? roundMoney(sale.total / sale.quantity) : unitPrice;
+  const discountEnabled = discountAmount > 0 && subtotal > 0;
+  const discountPercent = discountEnabled
+    ? roundMoney((discountAmount / subtotal) * 100)
+    : 0;
+
+  return [
+    {
+      concept: sale.concept,
+      category: sale.category,
+      quantity: sale.quantity,
+      unitPrice,
+      discountEnabled,
+      discountPercent,
+      finalUnitPrice,
+      subtotal,
+      discountAmount,
+      lineTotal: roundMoney(sale.total),
+    },
+  ];
+}
+
+export function getSaleTotals(sale: Sale): {
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  hasDiscount: boolean;
+} {
+  const items = getSaleItems(sale);
+  const subtotal =
+    typeof sale.subtotal === 'number' && Number.isFinite(sale.subtotal)
+      ? roundMoney(sale.subtotal)
+      : roundMoney(items.reduce((acc, item) => acc + item.subtotal, 0));
+  const total = roundMoney(sale.total);
+  const discountTotal =
+    typeof sale.discountTotal === 'number' && Number.isFinite(sale.discountTotal)
+      ? roundMoney(Math.max(0, sale.discountTotal))
+      : roundMoney(Math.max(0, subtotal - total));
+  return {
+    subtotal,
+    discountTotal,
+    total,
+    hasDiscount: discountTotal > 0,
+  };
 }
 
 export interface PaymentFormInput {
@@ -400,19 +661,36 @@ export function buildCategoryBreakdown(
   const filtered = sales.filter((s) => isDateWithinPeriod(s.saleDate, period, referenceDate));
   const grandTotal = filtered.reduce((acc, s) => acc + s.total, 0);
 
+  const buckets: Record<
+    ProductCategory,
+    { totalSales: number; units: number; saleIds: Set<string> }
+  > = {
+    tenis: { totalSales: 0, units: 0, saleIds: new Set() },
+    ropa: { totalSales: 0, units: 0, saleIds: new Set() },
+    accesorios: { totalSales: 0, units: 0, saleIds: new Set() },
+  };
+
+  for (const sale of filtered) {
+    for (const item of getSaleItems(sale)) {
+      const bucket = buckets[item.category];
+      if (!bucket) continue;
+      bucket.totalSales = roundMoney(bucket.totalSales + item.lineTotal);
+      bucket.units += item.quantity;
+      bucket.saleIds.add(sale.id);
+    }
+  }
+
   const categories: ProductCategory[] = ['tenis', 'ropa', 'accesorios'];
   return categories
     .map((category) => {
-      const matching = filtered.filter((s) => s.category === category);
-      const totalSales = roundMoney(matching.reduce((acc, s) => acc + s.total, 0));
-      const units = matching.reduce((acc, s) => acc + s.quantity, 0);
-      const sharePercent = grandTotal > 0 ? Math.round((totalSales / grandTotal) * 100) : 0;
+      const bucket = buckets[category];
+      const sharePercent = grandTotal > 0 ? Math.round((bucket.totalSales / grandTotal) * 100) : 0;
       return {
         category,
         label: CATEGORY_LABELS[category],
-        totalSales,
-        units,
-        count: matching.length,
+        totalSales: bucket.totalSales,
+        units: bucket.units,
+        count: bucket.saleIds.size,
         sharePercent,
       };
     })
@@ -471,19 +749,24 @@ export function buildRecentActivity(
   payments: Payment[],
   maxItems: number = 8,
 ): ActivityItem[] {
-  const saleItems: ActivityItem[] = sales.map((s) => ({
-    id: `sale_${s.id}`,
-    kind: 'sale',
-    date: s.saleDate,
-    createdAtMs: s.createdAtMs,
-    title: s.concept,
-    subtitle: `${CATEGORY_LABELS[s.category]} · ${PAYMENT_TYPE_LABELS[s.paymentType]}`,
-    customerName: s.customerName,
-    amount: s.total,
-    paymentType: s.paymentType,
-    category: s.category,
-    method: s.paymentMethod,
-  }));
+  const saleItems: ActivityItem[] = sales.map((s) => {
+    const items = getSaleItems(s);
+    const prefix =
+      items.length > 1 ? `${items.length} artículos` : CATEGORY_LABELS[s.category];
+    return {
+      id: `sale_${s.id}`,
+      kind: 'sale',
+      date: s.saleDate,
+      createdAtMs: s.createdAtMs,
+      title: s.concept,
+      subtitle: `${prefix} · ${PAYMENT_TYPE_LABELS[s.paymentType]}`,
+      customerName: s.customerName,
+      amount: s.total,
+      paymentType: s.paymentType,
+      category: s.category,
+      method: s.paymentMethod,
+    };
+  });
 
   const paymentItems: ActivityItem[] = payments.map((p) => {
     const trimmedNote = p.note.trim();
@@ -615,7 +898,35 @@ export function buildCustomerWhatsAppMessage(
             ? `Enganche: ${formatCurrency(sale.downPayment)} · Crédito: ${formatCurrency(sale.creditAmount)}`
             : `Crédito: ${formatCurrency(sale.creditAmount)}`
           : 'Contado';
-      lines.push(`• ${dateText} - ${sale.concept} | Total: ${formatCurrency(sale.total)} (${detail})`);
+      const items = getSaleItems(sale);
+      const totals = getSaleTotals(sale);
+
+      if (items.length === 1) {
+        const item = items[0];
+        const discountNote =
+          item.discountEnabled && item.discountPercent > 0
+            ? ` (Desc. ${formatDiscountPercent(item.discountPercent)}: -${formatCurrency(item.discountAmount)})`
+            : '';
+        lines.push(
+          `• ${dateText} - ${item.concept}${discountNote} | Total: ${formatCurrency(sale.total)} (${detail})`,
+        );
+      } else {
+        const discountSummary = totals.hasDiscount
+          ? ` · Desc. -${formatCurrency(totals.discountTotal)}`
+          : '';
+        lines.push(
+          `• ${dateText} - Compra (${items.length} artículos) | Total: ${formatCurrency(sale.total)}${discountSummary} (${detail})`,
+        );
+        for (const item of items) {
+          const itemDiscount =
+            item.discountEnabled && item.discountPercent > 0
+              ? ` (-${formatDiscountPercent(item.discountPercent)})`
+              : '';
+          lines.push(
+            `   ◦ ${item.quantity}x ${item.concept}${itemDiscount}: ${formatCurrency(item.lineTotal)}`,
+          );
+        }
+      }
     }
     if (customerSales.length > maxEntries) {
       lines.push(`• (+${customerSales.length - maxEntries} compras anteriores)`);

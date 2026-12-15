@@ -7,8 +7,11 @@ import {
   buildCustomerStatement,
   buildCustomerWhatsAppUrl,
   formatCurrency,
+  formatDiscountPercent,
   formatFullDate,
   getCustomerCreditStatus,
+  getSaleItems,
+  getSaleTotals,
 } from '../../utils/ledger';
 
 interface CustomerStatementDrawerProps {
@@ -213,6 +216,8 @@ export function CustomerStatementDrawer({
                     entry.kind === 'sale'
                       ? (salesById.get(entry.id.replace(/^sale_/, '')) ?? null)
                       : null;
+                  const saleItems = linkedSale ? getSaleItems(linkedSale) : [];
+                  const saleTotals = linkedSale ? getSaleTotals(linkedSale) : null;
                   return (
                     <article
                       key={entry.id}
@@ -221,18 +226,48 @@ export function CustomerStatementDrawer({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-slate-900 leading-snug">
-                            {entry.concept}
+                            {saleItems.length > 1
+                              ? `Compra (${saleItems.length} artículos)`
+                              : entry.concept}
                           </p>
                           <p className="text-xs text-slate-500 mt-1">
                             {entry.kind === 'payment'
                               ? `Abono ${PAYMENT_METHOD_LABELS[entry.method]}`
-                              : `${entry.category ? CATEGORY_LABELS[entry.category] : 'Venta'} · ${
+                              : `${
+                                  saleItems.length > 1
+                                    ? `${saleItems.length} artículos`
+                                    : entry.category
+                                      ? CATEGORY_LABELS[entry.category]
+                                      : 'Venta'
+                                } · ${
                                   entry.paymentType === 'credito' ? 'Crédito directo' : 'Contado'
                                 }`}
                           </p>
                           <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
                             {formatFullDate(entry.date)}
                           </p>
+                          {linkedSale && (saleItems.length > 1 || saleTotals?.hasDiscount) && (
+                            <ul className="mt-2 pt-2 border-t border-slate-100 space-y-1 text-xs">
+                              {saleItems.map((item, idx) => (
+                                <li
+                                  key={`${linkedSale.id}_sm_${idx}`}
+                                  className="flex items-baseline justify-between gap-2 text-slate-600"
+                                >
+                                  <span className="min-w-0 truncate">
+                                    {item.quantity}× {item.concept}
+                                    {item.discountEnabled && item.discountPercent > 0 && (
+                                      <span className="ml-1 font-mono text-[11px] font-medium text-emerald-700">
+                                        (-{formatDiscountPercent(item.discountPercent)})
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="font-mono tabular-nums text-slate-800 shrink-0">
+                                    {formatCurrency(item.lineTotal)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
                           {entry.note && (
                             <p className="text-xs text-slate-500 mt-1.5 pt-1.5 border-t border-slate-100">
                               {entry.note}
@@ -289,24 +324,56 @@ export function CustomerStatementDrawer({
                     entry.kind === 'sale'
                       ? (salesById.get(entry.id.replace(/^sale_/, '')) ?? null)
                       : null;
+                  const saleItems = linkedSale ? getSaleItems(linkedSale) : [];
+                  const saleTotals = linkedSale ? getSaleTotals(linkedSale) : null;
                   return (
                     <div
                       key={entry.id}
                       className="px-6 py-4 flex items-start justify-between gap-4"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-slate-900">{entry.concept}</p>
+                        <p className="text-sm font-medium text-slate-900">
+                          {saleItems.length > 1
+                            ? `Compra (${saleItems.length} artículos)`
+                            : entry.concept}
+                        </p>
                         <p className="text-xs text-slate-500 mt-0.5">
                           <span className="font-mono tabular-nums">{formatFullDate(entry.date)}</span>
                           <span className="mx-1.5" aria-hidden="true">·</span>
                           <span>
                             {entry.kind === 'payment'
                               ? `Abono ${PAYMENT_METHOD_LABELS[entry.method]}`
-                              : `${entry.category ? CATEGORY_LABELS[entry.category] : 'Venta'} · ${
+                              : `${
+                                  saleItems.length > 1
+                                    ? `${saleItems.length} artículos`
+                                    : entry.category
+                                      ? CATEGORY_LABELS[entry.category]
+                                      : 'Venta'
+                                } · ${
                                   entry.paymentType === 'credito' ? 'Crédito directo' : 'Contado'
                                 }`}
                           </span>
                         </p>
+                        {linkedSale && (saleItems.length > 1 || saleTotals?.hasDiscount) && (
+                          <ul className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+                            {saleItems.map((item, idx) => (
+                              <li key={`${linkedSale.id}_sd_${idx}`}>
+                                <span className="font-mono tabular-nums text-slate-500 mr-1">
+                                  {item.quantity}×
+                                </span>
+                                <span>{item.concept}</span>
+                                {item.discountEnabled && item.discountPercent > 0 && (
+                                  <span className="ml-1.5 font-mono text-[11px] font-medium text-emerald-700">
+                                    (-{formatDiscountPercent(item.discountPercent)} → {formatCurrency(item.finalUnitPrice)})
+                                  </span>
+                                )}
+                                <span className="ml-1.5 font-mono tabular-nums text-slate-800">
+                                  · {formatCurrency(item.lineTotal)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                         {entry.note && (
                           <p className="text-xs text-slate-500 mt-1">{entry.note}</p>
                         )}

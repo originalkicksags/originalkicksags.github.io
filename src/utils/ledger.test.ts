@@ -8,13 +8,18 @@ import {
   buildCustomerWhatsAppMessage,
   buildCustomerWhatsAppUrl,
   computeDashboardMetrics,
+  computeMultiItemSaleSummary,
   computeSaleAmounts,
+  computeSaleItemAmounts,
   getCustomerCreditStatus,
+  getSaleItems,
+  getSaleTotals,
   isAllowedUserEmail,
   normalizeWhatsAppPhone,
   reversePaymentFromCustomer,
   reverseSaleFromCustomer,
   validateCustomerInput,
+  validateMultiItemSaleInput,
   validatePaymentInput,
   validateSaleInput,
 } from './ledger';
@@ -328,3 +333,223 @@ test('buildCustomerWhatsAppMessage and URL include summary, purchases, payments,
     null,
   );
 });
+
+test('computeSaleItemAmounts and computeMultiItemSaleSummary handle mixed discounted and non-discounted items', () => {
+  const discountedItem = computeSaleItemAmounts({
+    concept: 'Nike Dunk Low',
+    category: 'tenis',
+    quantity: 2,
+    unitPrice: 2500,
+    discountEnabled: true,
+    discountPercent: 15,
+  });
+  assert.equal(discountedItem.subtotal, 5000);
+  assert.equal(discountedItem.finalUnitPrice, 2125);
+  assert.equal(discountedItem.lineTotal, 4250);
+  assert.equal(discountedItem.discountAmount, 750);
+
+  const regularItem = computeSaleItemAmounts({
+    concept: 'Gorra New Era',
+    category: 'accesorios',
+    quantity: 1,
+    unitPrice: 850,
+    discountEnabled: false,
+    discountPercent: 25, // ignored when discountEnabled is false
+  });
+  assert.equal(regularItem.discountPercent, 0);
+  assert.equal(regularItem.finalUnitPrice, 850);
+  assert.equal(regularItem.discountAmount, 0);
+  assert.equal(regularItem.lineTotal, 850);
+
+  const summary = computeMultiItemSaleSummary(
+    [
+      {
+        concept: 'Nike Dunk Low',
+        category: 'tenis',
+        quantity: 2,
+        unitPrice: 2500,
+        discountEnabled: true,
+        discountPercent: 15,
+      },
+      {
+        concept: 'Gorra New Era',
+        category: 'accesorios',
+        quantity: 1,
+        unitPrice: 850,
+        discountEnabled: false,
+        discountPercent: 0,
+      },
+    ],
+    'credito',
+    1100,
+  );
+
+  assert.equal(summary.totalQuantity, 3);
+  assert.equal(summary.subtotal, 5850);
+  assert.equal(summary.discountTotal, 750);
+  assert.equal(summary.total, 5100);
+  assert.equal(summary.downPayment, 1100);
+  assert.equal(summary.creditAmount, 4000);
+  assert.equal(summary.summaryConcept, 'Nike Dunk Low (+1 más)');
+  assert.ok(summary.effectiveUnitPrice > 0);
+});
+
+test('validateMultiItemSaleInput validates per-item discounts, mixed 100% discounts, and credit rules', () => {
+  // Invalid discount percentage when toggled on
+  assert.ok(
+    validateMultiItemSaleInput({
+      items: [
+        {
+          concept: 'Air Force 1',
+          category: 'tenis',
+          quantity: 1,
+          unitPrice: 2600,
+          discountEnabled: true,
+          discountPercent: 0,
+        },
+      ],
+      paymentType: 'contado',
+      paymentMethod: 'efectivo',
+      downPayment: 0,
+      customerId: '',
+      saleDate: '2026-12-15',
+    }),
+  );
+
+  // Rejects 100% discount on the only item (total would be $0)
+  assert.ok(
+    validateMultiItemSaleInput({
+      items: [
+        {
+          concept: 'Calcetas',
+          category: 'accesorios',
+          quantity: 1,
+          unitPrice: 200,
+          discountEnabled: true,
+          discountPercent: 100,
+        },
+      ],
+      paymentType: 'contado',
+      paymentMethod: 'efectivo',
+      downPayment: 0,
+      customerId: '',
+      saleDate: '2026-12-15',
+    }),
+  );
+
+  // Accepts a mixed sale where one item is 100% off (promo gift) and another has a positive price
+  assert.equal(
+    validateMultiItemSaleInput({
+      items: [
+        {
+          concept: 'Jordan 4 Retro',
+          category: 'tenis',
+          quantity: 1,
+          unitPrice: 4200,
+          discountEnabled: true,
+          discountPercent: 10,
+        },
+        {
+          concept: 'Calcetas promo',
+          category: 'accesorios',
+          quantity: 1,
+          unitPrice: 250,
+          discountEnabled: true,
+          discountPercent: 100,
+        },
+      ],
+      paymentType: 'credito',
+      paymentMethod: 'transferencia',
+      downPayment: 780,
+      customerId: 'cust_1',
+      saleDate: '2026-12-15',
+    }),
+    null,
+  );
+});
+
+test('getSaleItems, buildCategoryBreakdown, and WhatsApp formatting handle multi-item and legacy sales', () => {
+  const refDate = new Date(2026, 11, 15);
+  const summary = computeMultiItemSaleSummary(
+    [
+      {
+        concept: 'Nike Air Max 90',
+        category: 'tenis',
+        quantity: 1,
+        unitPrice: 3000,
+        discountEnabled: true,
+        discountPercent: 10,
+      },
+      {
+        concept: 'Hoodie Streetwear',
+        category: 'ropa',
+        quantity: 2,
+        unitPrice: 650,
+        discountEnabled: false,
+        discountPercent: 0,
+      },
+    ],
+    'credito',
+    1000,
+  );
+
+  const multiSale: Sale = {
+    id: 'sale_multi',
+    ownerId: 'demo',
+    concept: summary.summaryConcept,
+    category: summary.primaryCategory,
+    quantity: summary.totalQuantity,
+    unitPrice: summary.effectiveUnitPrice,
+    subtotal: summary.subtotal,
+    discountTotal: summary.discountTotal,
+    items: summary.items,
+    total: summary.total,
+    paymentType: 'credito',
+    paymentMethod: 'efectivo',
+    downPayment: summary.downPayment,
+    creditAmount: summary.creditAmount,
+    customerId: 'cust_1',
+    customerName: 'Sofía Ramírez',
+    saleDate: '2026-12-15',
+    createdAtMs: 5000,
+  };
+
+  const legacySale: Sale = {
+    id: 'sale_legacy',
+    ownerId: 'demo',
+    concept: 'Mochila Urbana',
+    category: 'accesorios',
+    quantity: 1,
+    unitPrice: 1000,
+    total: 1000,
+    paymentType: 'contado',
+    paymentMethod: 'tarjeta',
+    downPayment: 1000,
+    creditAmount: 0,
+    customerId: 'cust_1',
+    customerName: 'Sofía Ramírez',
+    saleDate: '2026-12-14',
+    createdAtMs: 4000,
+  };
+
+  assert.equal(getSaleItems(legacySale).length, 1);
+  assert.equal(getSaleTotals(legacySale).hasDiscount, false);
+  assert.equal(getSaleTotals(multiSale).hasDiscount, true);
+  assert.equal(getSaleTotals(multiSale).discountTotal, 300);
+
+  const breakdown = buildCategoryBreakdown([multiSale, legacySale], '7d', refDate);
+  const tenis = breakdown.find((b) => b.category === 'tenis')!;
+  const ropa = breakdown.find((b) => b.category === 'ropa')!;
+  const acc = breakdown.find((b) => b.category === 'accesorios')!;
+  assert.equal(tenis.totalSales, 2700);
+  assert.equal(ropa.totalSales, 1300);
+  assert.equal(ropa.units, 2);
+  assert.equal(acc.totalSales, 1000);
+
+  const msg = buildCustomerWhatsAppMessage(baseCustomer, [multiSale], [], refDate);
+  assert.ok(msg.includes('Compra (2 artículos)'));
+  assert.ok(msg.includes('Nike Air Max 90 (-10%)'));
+  assert.ok(msg.includes('2x Hoodie Streetwear'));
+  assert.ok(msg.includes('Desc. -$300.00'));
+});
+

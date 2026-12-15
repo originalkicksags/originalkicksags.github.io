@@ -61,6 +61,30 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSaleItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'concept', 'category', 'quantity', 'unitPrice',
+          'discountEnabled', 'discountPercent', 'finalUnitPrice',
+          'subtotal', 'discountAmount', 'lineTotal'
+        ])
+        && item.keys().hasOnly([
+          'concept', 'category', 'quantity', 'unitPrice',
+          'discountEnabled', 'discountPercent', 'finalUnitPrice',
+          'subtotal', 'discountAmount', 'lineTotal'
+        ])
+        && item.concept is string && item.concept.size() >= 1 && item.concept.size() <= 140
+        && item.category is string && item.category in ['tenis', 'ropa', 'accesorios']
+        && item.quantity is number && item.quantity >= 1 && item.quantity <= 999
+        && item.unitPrice is number && item.unitPrice > 0 && item.unitPrice <= 500000
+        && item.discountEnabled is bool
+        && item.discountPercent is number && item.discountPercent >= 0 && item.discountPercent <= 100
+        && item.finalUnitPrice is number && item.finalUnitPrice >= 0 && item.finalUnitPrice <= item.unitPrice
+        && item.subtotal is number && item.subtotal > 0 && item.subtotal <= 5000000
+        && item.discountAmount is number && item.discountAmount >= 0 && item.discountAmount <= item.subtotal
+        && item.lineTotal is number && item.lineTotal >= 0 && item.lineTotal <= item.subtotal;
+    }
+
     function isValidSale(data) {
       return data.keys().hasAll([
           'ownerId', 'concept', 'category', 'quantity', 'unitPrice', 'total',
@@ -69,6 +93,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'concept', 'category', 'quantity', 'unitPrice', 'total',
+          'subtotal', 'discountTotal', 'items',
           'paymentType', 'paymentMethod', 'downPayment', 'creditAmount',
           'customerId', 'customerName', 'saleDate', 'createdAt'
         ])
@@ -76,9 +101,12 @@ service cloud.firestore {
         && data.ownerId == request.auth.uid
         && data.concept is string && data.concept.size() >= 1 && data.concept.size() <= 140
         && data.category is string && data.category in ['tenis', 'ropa', 'accesorios']
-        && data.quantity is number && data.quantity >= 1 && data.quantity <= 999
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 9999
         && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 500000
         && data.total is number && data.total > 0 && data.total <= 5000000
+        && (!('subtotal' in data) || (data.subtotal is number && data.subtotal > 0 && data.subtotal <= 5000000))
+        && (!('discountTotal' in data) || (data.discountTotal is number && data.discountTotal >= 0 && data.discountTotal <= 5000000))
+        && (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 20 && isValidSaleItem(data.items[0])))
         && data.paymentType is string && data.paymentType in ['contado', 'credito']
         && isValidPaymentMethod(data.paymentMethod)
         && data.downPayment is number && data.downPayment >= 0 && data.downPayment <= data.total

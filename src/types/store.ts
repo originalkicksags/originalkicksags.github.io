@@ -21,6 +21,19 @@ export interface Customer {
   updatedAtMs: number;
 }
 
+export interface SaleItem {
+  concept: string;
+  category: ProductCategory;
+  quantity: number;
+  unitPrice: number;
+  discountEnabled: boolean;
+  discountPercent: number;
+  finalUnitPrice: number;
+  subtotal: number;
+  discountAmount: number;
+  lineTotal: number;
+}
+
 export interface Sale {
   id: string;
   ownerId: string;
@@ -28,6 +41,9 @@ export interface Sale {
   category: ProductCategory;
   quantity: number;
   unitPrice: number;
+  subtotal?: number;
+  discountTotal?: number;
+  items?: SaleItem[];
   total: number;
   paymentType: PaymentType;
   paymentMethod: PaymentMethod;

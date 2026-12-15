@@ -128,3 +128,82 @@ test('buildSaleTicketPdf produces a valid 80mm receipt PDF for credit and cash s
   assert.equal(String.fromCharCode(...cashBytes.slice(0, 5)), '%PDF-');
   assert.ok(cashBytes.byteLength > 800);
 });
+
+test('buildSaleTicketPdf and buildCustomerStatementPdf render multi-item sales with mixed discounts cleanly', () => {
+  const refDate = new Date(2026, 11, 15);
+  const multiDiscountSale: Sale = {
+    id: 'sale_multi_disc01',
+    ownerId: 'owner_1',
+    concept: 'Nike Air Jordan 1 High (+2 más)',
+    category: 'tenis',
+    quantity: 4,
+    unitPrice: 1210,
+    subtotal: 5450,
+    discountTotal: 610,
+    total: 4840,
+    items: [
+      {
+        concept: 'Nike Air Jordan 1 High',
+        category: 'tenis',
+        quantity: 1,
+        unitPrice: 3600,
+        discountEnabled: true,
+        discountPercent: 15,
+        finalUnitPrice: 3060,
+        subtotal: 3600,
+        discountAmount: 540,
+        lineTotal: 3060,
+      },
+      {
+        concept: 'Playera Oversize Negra',
+        category: 'ropa',
+        quantity: 2,
+        unitPrice: 575,
+        discountEnabled: false,
+        discountPercent: 0,
+        finalUnitPrice: 575,
+        subtotal: 1150,
+        discountAmount: 0,
+        lineTotal: 1150,
+      },
+      {
+        concept: 'Gorra Original Kicks',
+        category: 'accesorios',
+        quantity: 1,
+        unitPrice: 700,
+        discountEnabled: true,
+        discountPercent: 10,
+        finalUnitPrice: 630,
+        subtotal: 700,
+        discountAmount: 70,
+        lineTotal: 630,
+      },
+    ],
+    paymentType: 'credito',
+    paymentMethod: 'transferencia',
+    downPayment: 1840,
+    creditAmount: 3000,
+    customerId: 'cust_abc123',
+    customerName: 'Sofía Ramírez Peña',
+    saleDate: '2026-12-15',
+    createdAtMs: 3000,
+  };
+
+  const ticketDoc = buildSaleTicketPdf(multiDiscountSale, sampleCustomer, refDate);
+  const ticketBytes = new Uint8Array(ticketDoc.output('arraybuffer'));
+  assert.equal(String.fromCharCode(...ticketBytes.slice(0, 5)), '%PDF-');
+  assert.equal(Math.round(ticketDoc.internal.pageSize.getWidth()), 80);
+  // Multi-item ticket should dynamically expand taller than the minimum 108mm height
+  assert.ok(ticketDoc.internal.pageSize.getHeight() > 130);
+
+  const statementDoc = buildCustomerStatementPdf(
+    sampleCustomer,
+    [multiDiscountSale, ...sampleSales],
+    samplePayments,
+    refDate,
+  );
+  const statementBytes = new Uint8Array(statementDoc.output('arraybuffer'));
+  assert.equal(String.fromCharCode(...statementBytes.slice(0, 5)), '%PDF-');
+  assert.ok(statementBytes.byteLength > 1500);
+});
+

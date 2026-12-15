@@ -6,7 +6,10 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_TYPE_LABELS,
   formatCurrency,
+  formatDiscountPercent,
   formatFullDate,
+  getSaleItems,
+  getSaleTotals,
 } from '../utils/ledger';
 
 interface SalesViewProps {
@@ -31,10 +34,18 @@ export function SalesView({
     const q = search.trim().toLowerCase();
     return [...sales]
       .filter((s) => {
-        if (categoryFilter !== 'all' && s.category !== categoryFilter) return false;
+        const items = getSaleItems(s);
+        if (
+          categoryFilter !== 'all' &&
+          !items.some((item) => item.category === categoryFilter)
+        ) {
+          return false;
+        }
         if (typeFilter !== 'all' && s.paymentType !== typeFilter) return false;
         if (q) {
-          const matchesConcept = s.concept.toLowerCase().includes(q);
+          const matchesConcept =
+            s.concept.toLowerCase().includes(q) ||
+            items.some((item) => item.concept.toLowerCase().includes(q));
           const matchesClient = s.customerName.toLowerCase().includes(q);
           if (!matchesConcept && !matchesClient) return false;
         }
@@ -171,7 +182,11 @@ export function SalesView({
         <>
           {/* Mobile Cards */}
           <div className="md:hidden space-y-3">
-            {filteredSales.map((sale) => (
+            {filteredSales.map((sale) => {
+              const items = getSaleItems(sale);
+              const totals = getSaleTotals(sale);
+              const isMultiItem = items.length > 1;
+              return (
               <article
                 key={sale.id}
                 className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
@@ -179,20 +194,87 @@ export function SalesView({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-slate-900 leading-snug">
-                      {sale.concept}
+                      {isMultiItem ? `Venta de ${items.length} artículos` : items[0].concept}
                     </p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {CATEGORY_LABELS[sale.category]}
-                      <span className="mx-1.5" aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">
-                        {sale.quantity} × {formatCurrency(sale.unitPrice)}
-                      </span>
-                    </p>
+                    {!isMultiItem && (
+                      <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span>{CATEGORY_LABELS[items[0].category]}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          {items[0].quantity} ×{' '}
+                          {items[0].discountEnabled && items[0].discountPercent > 0 ? (
+                            <>
+                              <span className="line-through text-slate-400 mr-1">
+                                {formatCurrency(items[0].unitPrice)}
+                              </span>
+                              <span className="text-emerald-700 font-medium">
+                                {formatCurrency(items[0].finalUnitPrice)}
+                              </span>
+                            </>
+                          ) : (
+                            formatCurrency(items[0].unitPrice)
+                          )}
+                        </span>
+                        {items[0].discountEnabled && items[0].discountPercent > 0 && (
+                          <span className="font-mono tabular-nums font-semibold text-emerald-700">
+                            (-{formatDiscountPercent(items[0].discountPercent)})
+                          </span>
+                        )}
+                      </p>
+                    )}
                   </div>
-                  <p className="font-mono tabular-nums text-base font-semibold text-slate-900 shrink-0">
-                    {formatCurrency(sale.total)}
-                  </p>
+                  <div className="text-right shrink-0">
+                    <p className="font-mono tabular-nums text-base font-semibold text-slate-900">
+                      {formatCurrency(sale.total)}
+                    </p>
+                    {totals.hasDiscount && (
+                      <p className="font-mono tabular-nums text-[11px] text-emerald-700">
+                        Desc. -{formatCurrency(totals.discountTotal)}
+                      </p>
+                    )}
+                  </div>
                 </div>
+
+                {isMultiItem && (
+                  <ul className="space-y-1.5 pt-2 border-t border-slate-100 text-xs">
+                    {items.map((item, idx) => (
+                      <li key={`${sale.id}_m_${idx}`} className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-slate-800 leading-snug">
+                            <span className="font-mono tabular-nums text-slate-500 mr-1">
+                              {item.quantity}×
+                            </span>
+                            {item.concept}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {CATEGORY_LABELS[item.category]}
+                            {item.discountEnabled && item.discountPercent > 0 ? (
+                              <>
+                                <span className="mx-1" aria-hidden="true">·</span>
+                                <span className="font-mono tabular-nums line-through text-slate-400 mr-1">
+                                  {formatCurrency(item.unitPrice)}
+                                </span>
+                                <span className="font-mono tabular-nums text-emerald-700 font-medium">
+                                  {formatCurrency(item.finalUnitPrice)} (-{formatDiscountPercent(item.discountPercent)})
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="mx-1" aria-hidden="true">·</span>
+                                <span className="font-mono tabular-nums">
+                                  {formatCurrency(item.unitPrice)} c/u
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        <span className="font-mono tabular-nums font-medium text-slate-800 shrink-0">
+                          {formatCurrency(item.lineTotal)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs pt-2.5 border-t border-slate-100">
                   <div>
@@ -283,7 +365,8 @@ export function SalesView({
                   )}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
 
           {/* Desktop Table */}
@@ -303,20 +386,74 @@ export function SalesView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-sm">
-                  {filteredSales.map((sale) => (
-                    <tr key={sale.id} className="hover:bg-slate-50/70 transition-colors">
+                  {filteredSales.map((sale) => {
+                    const items = getSaleItems(sale);
+                    const totals = getSaleTotals(sale);
+                    const isMultiItem = items.length > 1;
+                    return (
+                    <tr key={sale.id} className="hover:bg-slate-50/70 transition-colors align-top">
                       <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-slate-600 whitespace-nowrap">
                         {formatFullDate(sale.saleDate)}
                       </td>
-                      <td className="py-3.5 px-4 min-w-[210px]">
-                        <p className="font-medium text-slate-900">{sale.concept}</p>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {CATEGORY_LABELS[sale.category]}
-                          <span className="mx-1.5" aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {sale.quantity} × {formatCurrency(sale.unitPrice)}
-                          </span>
-                        </p>
+                      <td className="py-3.5 px-4 min-w-[240px]">
+                        {!isMultiItem ? (
+                          <>
+                            <p className="font-medium text-slate-900">{items[0].concept}</p>
+                            <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                              <span>{CATEGORY_LABELS[items[0].category]}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums">
+                                {items[0].quantity} ×{' '}
+                                {items[0].discountEnabled && items[0].discountPercent > 0 ? (
+                                  <>
+                                    <span className="line-through text-slate-400 mr-1">
+                                      {formatCurrency(items[0].unitPrice)}
+                                    </span>
+                                    <span className="text-emerald-700 font-medium">
+                                      {formatCurrency(items[0].finalUnitPrice)}
+                                    </span>
+                                  </>
+                                ) : (
+                                  formatCurrency(items[0].unitPrice)
+                                )}
+                              </span>
+                              {items[0].discountEnabled && items[0].discountPercent > 0 && (
+                                <span className="font-mono tabular-nums font-semibold text-emerald-700">
+                                  (-{formatDiscountPercent(items[0].discountPercent)})
+                                </span>
+                              )}
+                            </p>
+                          </>
+                        ) : (
+                          <div className="space-y-1">
+                            <p className="text-xs font-semibold text-slate-500">
+                              {items.length} artículos
+                            </p>
+                            <ul className="space-y-1">
+                              {items.map((item, idx) => (
+                                <li key={`${sale.id}_d_${idx}`} className="text-xs leading-snug">
+                                  <span className="font-medium text-slate-900">
+                                    <span className="font-mono tabular-nums text-slate-500 mr-1">
+                                      {item.quantity}×
+                                    </span>
+                                    {item.concept}
+                                  </span>
+                                  <span className="text-slate-400 mx-1" aria-hidden="true">·</span>
+                                  <span className="text-slate-500">{CATEGORY_LABELS[item.category]}</span>
+                                  {item.discountEnabled && item.discountPercent > 0 ? (
+                                    <span className="ml-1.5 font-mono tabular-nums text-emerald-700 font-medium">
+                                      {formatCurrency(item.finalUnitPrice)} (-{formatDiscountPercent(item.discountPercent)})
+                                    </span>
+                                  ) : (
+                                    <span className="ml-1.5 font-mono tabular-nums text-slate-500">
+                                      {formatCurrency(item.unitPrice)}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-slate-700 whitespace-nowrap">
                         {sale.customerName}
@@ -346,8 +483,13 @@ export function SalesView({
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">
-                        {formatCurrency(sale.total)}
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                        <p className="font-semibold text-slate-900">{formatCurrency(sale.total)}</p>
+                        {totals.hasDiscount && (
+                          <p className="text-[11px] font-medium text-emerald-700 mt-0.5">
+                            Desc. -{formatCurrency(totals.discountTotal)}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         {confirmDeleteId === sale.id ? (
@@ -393,7 +535,8 @@ export function SalesView({
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
