@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FileText, Pencil, Search, UserPlus, Wallet } from 'lucide-react';
+import { FileDown, FileText, Pencil, Search, UserPlus, Wallet } from 'lucide-react';
 import type { Customer, Payment, Sale } from '../types/store';
 import {
   buildCustomerWhatsAppUrl,
@@ -15,6 +15,7 @@ interface CustomersViewProps {
   onEditCustomer: (customer: Customer) => void;
   onOpenPayment: (customerId: string) => void;
   onOpenStatement: (customerId: string) => void;
+  onDownloadStatementPdf: (customer: Customer) => void;
 }
 
 type BalanceFilter = 'all' | 'with-balance' | 'paid';
@@ -27,6 +28,7 @@ export function CustomersView({
   onEditCustomer,
   onOpenPayment,
   onOpenStatement,
+  onDownloadStatementPdf,
 }: CustomersViewProps) {
   const [search, setSearch] = useState('');
   const [balanceFilter, setBalanceFilter] = useState<BalanceFilter>('all');
@@ -278,6 +280,15 @@ export function CustomersView({
                     </div>
 
                     <div className="inline-flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        aria-label={`Descargar estado de cuenta PDF de ${customer.name}`}
+                        title="Descargar estado de cuenta PDF"
+                        onClick={() => onDownloadStatementPdf(customer)}
+                        className="p-2 text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <FileDown className="w-4 h-4" aria-hidden="true" />
+                      </button>
                       {whatsappUrl ? (
                         <a
                           href={whatsappUrl}
@@ -429,6 +440,15 @@ export function CustomersView({
                             >
                               <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                               Estado
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Descargar estado de cuenta PDF de ${customer.name}`}
+                              title="Descargar estado de cuenta PDF"
+                              onClick={() => onDownloadStatementPdf(customer)}
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                            >
+                              <FileDown className="w-4 h-4" aria-hidden="true" />
                             </button>
                             {whatsappUrl ? (
                               <a

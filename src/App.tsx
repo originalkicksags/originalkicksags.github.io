@@ -39,6 +39,10 @@ import {
   seedSampleDataFs,
   updateCustomerFs,
 } from './services/storeService';
+import {
+  downloadCustomerStatementPdf,
+  downloadSaleTicketPdf,
+} from './utils/pdfGenerator';
 import { LoginScreen } from './components/LoginScreen';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -405,6 +409,19 @@ export default function App() {
     setPaymentModalOpen(true);
   };
 
+  const handleDownloadStatementPdf = (customer: Customer) => {
+    downloadCustomerStatementPdf(customer, sales, payments);
+    showToast('Estado de cuenta PDF descargado.');
+  };
+
+  const handleDownloadSaleTicketPdf = (sale: Sale) => {
+    const linkedCustomer = sale.customerId
+      ? (customers.find((c) => c.id === sale.customerId) ?? null)
+      : null;
+    downloadSaleTicketPdf(sale, linkedCustomer);
+    showToast('Ticket de venta PDF descargado.');
+  };
+
   // Gate 1: Auth checking state
   if (!authReady) {
     return (
@@ -519,6 +536,7 @@ export default function App() {
                   sales={sales}
                   onOpenNewSale={() => setSaleModalOpen(true)}
                   onDeleteSale={handleDeleteSale}
+                  onDownloadTicket={handleDownloadSaleTicketPdf}
                 />
               )}
 
@@ -537,6 +555,7 @@ export default function App() {
                   }}
                   onOpenPayment={(id) => openPaymentModal(id)}
                   onOpenStatement={(id) => setStatementCustomerId(id)}
+                  onDownloadStatementPdf={handleDownloadStatementPdf}
                 />
               )}
 
@@ -596,6 +615,8 @@ export default function App() {
           setEditingCustomer(c);
           setCustomerModalOpen(true);
         }}
+        onDownloadStatementPdf={handleDownloadStatementPdf}
+        onDownloadSaleTicketPdf={handleDownloadSaleTicketPdf}
       />
 
       {/* Transient Confirmation Toast */}

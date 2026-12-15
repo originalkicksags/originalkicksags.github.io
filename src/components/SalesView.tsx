@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, Trash2 } from 'lucide-react';
+import { FileDown, Plus, Search, Trash2 } from 'lucide-react';
 import type { PaymentType, ProductCategory, Sale } from '../types/store';
 import {
   CATEGORY_LABELS,
@@ -13,9 +13,15 @@ interface SalesViewProps {
   sales: Sale[];
   onOpenNewSale: () => void;
   onDeleteSale: (sale: Sale) => void;
+  onDownloadTicket: (sale: Sale) => void;
 }
 
-export function SalesView({ sales, onOpenNewSale, onDeleteSale }: SalesViewProps) {
+export function SalesView({
+  sales,
+  onOpenNewSale,
+  onDeleteSale,
+  onDownloadTicket,
+}: SalesViewProps) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | ProductCategory>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | PaymentType>('all');
@@ -233,7 +239,17 @@ export function SalesView({ sales, onOpenNewSale, onDeleteSale }: SalesViewProps
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end">
+                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    aria-label={`Descargar ticket PDF de ${sale.concept}`}
+                    onClick={() => onDownloadTicket(sale)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                    Ticket PDF
+                  </button>
+
                   {confirmDeleteId === sale.id ? (
                     <div className="inline-flex items-center gap-2">
                       <button
@@ -355,14 +371,25 @@ export function SalesView({ sales, onOpenNewSale, onDeleteSale }: SalesViewProps
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            aria-label={`Eliminar venta ${sale.concept}`}
-                            onClick={() => setConfirmDeleteId(sale.id)}
-                            className="p-1.5 text-slate-400 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Descargar ticket PDF de ${sale.concept}`}
+                              title="Descargar ticket de venta PDF"
+                              onClick={() => onDownloadTicket(sale)}
+                              className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                              <FileDown className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Eliminar venta ${sale.concept}`}
+                              onClick={() => setConfirmDeleteId(sale.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
