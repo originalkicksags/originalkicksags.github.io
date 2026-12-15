@@ -111,7 +111,7 @@ export function CustomerStatementDrawer({
                 {health.label}
               </span>
               <span className="font-mono tabular-nums text-slate-500">
-                {health.utilizationPercent}% del límite utilizado
+                {health.paidPercent}% del saldo pagado
               </span>
             </div>
             <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
@@ -123,7 +123,7 @@ export function CustomerStatementDrawer({
                       ? 'bg-amber-600'
                       : 'bg-emerald-600'
                 }`}
-                style={{ width: `${health.utilizationPercent}%` }}
+                style={{ width: `${health.paidPercent}%` }}
               />
             </div>
           </div>

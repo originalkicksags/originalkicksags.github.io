@@ -221,7 +221,7 @@ export function CustomersView({
                         {health.label}
                       </span>
                       <span className="font-mono tabular-nums text-slate-500">
-                        {health.utilizationPercent}% usado
+                        {health.paidPercent}% pagado
                       </span>
                     </div>
                     <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
@@ -233,7 +233,7 @@ export function CustomersView({
                               ? 'bg-amber-600'
                               : 'bg-emerald-600'
                         }`}
-                        style={{ width: `${health.utilizationPercent}%` }}
+                        style={{ width: `${health.paidPercent}%` }}
                       />
                     </div>
                   </div>
@@ -362,18 +362,23 @@ export function CustomersView({
                           </p>
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="space-y-1 w-32">
-                            <span
-                              className={`text-xs font-medium block ${
-                                health.status === 'al-corriente'
-                                  ? 'text-emerald-700'
-                                  : health.status === 'limite-excedido'
-                                    ? 'text-red-700'
-                                    : 'text-amber-700'
-                              }`}
-                            >
-                              {health.label}
-                            </span>
+                          <div className="space-y-1 w-36">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span
+                                className={`font-medium ${
+                                  health.status === 'al-corriente'
+                                    ? 'text-emerald-700'
+                                    : health.status === 'limite-excedido'
+                                      ? 'text-red-700'
+                                      : 'text-amber-700'
+                                }`}
+                              >
+                                {health.label}
+                              </span>
+                              <span className="font-mono tabular-nums text-slate-500">
+                                {health.paidPercent}%
+                              </span>
+                            </div>
                             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                               <div
                                 className={`h-full rounded-full ${
@@ -383,7 +388,7 @@ export function CustomersView({
                                       ? 'bg-amber-600'
                                       : 'bg-emerald-600'
                                 }`}
-                                style={{ width: `${health.utilizationPercent}%` }}
+                                style={{ width: `${health.paidPercent}%` }}
                               />
                             </div>
                           </div>

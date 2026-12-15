@@ -151,18 +151,32 @@ test('validateCustomerInput enforces required fields and numeric limits', () => 
   assert.equal(validateCustomerInput({ name: 'Ana', phone: '5511223344', creditLimit: 4000, notes: '' }), null);
 });
 
-test('getCustomerCreditStatus classifies customer credit health properly', () => {
+test('getCustomerCreditStatus classifies customer credit health and paid percentage properly', () => {
+  const fresh = getCustomerCreditStatus({ ...baseCustomer, totalPurchases: 0, currentBalance: 0 });
+  assert.equal(fresh.status, 'al-corriente');
+  assert.equal(fresh.paidPercent, 0);
+  assert.equal(fresh.paidAmount, 0);
+
   const clean = getCustomerCreditStatus({ ...baseCustomer, currentBalance: 0 });
   assert.equal(clean.status, 'al-corriente');
+  assert.equal(clean.paidPercent, 100);
+  assert.equal(clean.paidAmount, 4200);
   assert.equal(clean.availableCredit, 5000);
 
   const active = getCustomerCreditStatus(baseCustomer);
   assert.equal(active.status, 'con-saldo');
   assert.equal(active.utilizationPercent, 36);
+  assert.equal(active.paidPercent, 57);
+  assert.equal(active.paidAmount, 2400);
   assert.equal(active.availableCredit, 3200);
 
-  const maxed = getCustomerCreditStatus({ ...baseCustomer, currentBalance: 5200 });
+  const unpaid = getCustomerCreditStatus({ ...baseCustomer, totalPurchases: 2000, currentBalance: 2000 });
+  assert.equal(unpaid.paidPercent, 0);
+  assert.equal(unpaid.paidAmount, 0);
+
+  const maxed = getCustomerCreditStatus({ ...baseCustomer, totalPurchases: 6000, currentBalance: 5200 });
   assert.equal(maxed.status, 'limite-excedido');
+  assert.equal(maxed.paidPercent, 13);
   assert.equal(maxed.availableCredit, 0);
 });
 

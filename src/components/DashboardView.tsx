@@ -400,7 +400,7 @@ export function DashboardView({
                                   : 'text-slate-500'
                               }
                             >
-                              {health.utilizationPercent}% usado
+                              {health.paidPercent}% pagado
                             </span>
                           </p>
                         </div>
@@ -490,7 +490,7 @@ export function DashboardView({
                                 : 'text-slate-500'
                             }
                           >
-                            {health.utilizationPercent}% usado
+                            {health.paidPercent}% pagado
                           </span>
                         </div>
                       </div>

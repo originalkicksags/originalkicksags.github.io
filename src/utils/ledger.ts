@@ -285,6 +285,8 @@ export function getCustomerCreditStatus(customer: Customer): {
   status: CreditHealthStatus;
   label: string;
   utilizationPercent: number;
+  paidPercent: number;
+  paidAmount: number;
   availableCredit: number;
 } {
   const availableCredit = roundMoney(Math.max(0, customer.creditLimit - customer.currentBalance));
@@ -295,11 +297,21 @@ export function getCustomerCreditStatus(customer: Customer): {
         ? 100
         : 0;
 
+  const paidAmount = roundMoney(Math.max(0, customer.totalPurchases - customer.currentBalance));
+  const paidPercent =
+    customer.totalPurchases > 0
+      ? customer.currentBalance <= 0
+        ? 100
+        : Math.max(0, Math.min(100, Math.round((paidAmount / customer.totalPurchases) * 100)))
+      : 0;
+
   if (customer.currentBalance <= 0) {
     return {
       status: 'al-corriente',
       label: 'Al corriente',
       utilizationPercent: 0,
+      paidPercent,
+      paidAmount,
       availableCredit,
     };
   }
@@ -308,6 +320,8 @@ export function getCustomerCreditStatus(customer: Customer): {
       status: 'limite-excedido',
       label: 'Límite alcanzado',
       utilizationPercent: 100,
+      paidPercent,
+      paidAmount,
       availableCredit: 0,
     };
   }
@@ -315,6 +329,8 @@ export function getCustomerCreditStatus(customer: Customer): {
     status: 'con-saldo',
     label: 'Saldo pendiente',
     utilizationPercent,
+    paidPercent,
+    paidAmount,
     availableCredit,
   };
 }
