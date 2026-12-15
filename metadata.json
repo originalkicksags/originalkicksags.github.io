@@ -1,0 +1,6 @@
+{
+  "name": "Kicks & Moda",
+  "description": "Control de ventas, clientes y crédito directo para tienda de tenis, ropa y accesorios de moda.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "Customer": {
+      "title": "Customer",
+      "description": "Store customer account with direct credit limit and live balance.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the store owner who created this customer."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Full name of the customer."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Customer phone number (PII, restricted to owner)."
+        },
+        "creditLimit": {
+          "type": "number",
+          "description": "Maximum approved direct store credit limit."
+        },
+        "currentBalance": {
+          "type": "number",
+          "description": "Current outstanding balance owed by the customer."
+        },
+        "totalPurchases": {
+          "type": "number",
+          "description": "Cumulative purchase volume recorded for this customer."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional notes or references for the customer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the customer was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "creditLimit",
+        "currentBalance",
+        "totalPurchases",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Retail sale transaction for sneakers, apparel, or fashion accessories (cash or store credit).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the store owner."
+        },
+        "concept": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Product name or description sold."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["tenis", "ropa", "accesorios"],
+          "description": "Product category."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Units sold (1 to 999)."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Unit sale price."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total transaction amount."
+        },
+        "paymentType": {
+          "type": "string",
+          "enum": ["contado", "credito"],
+          "description": "Cash sale or direct store credit."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["efectivo", "tarjeta", "transferencia"],
+          "description": "Payment channel used for cash or down payment."
+        },
+        "downPayment": {
+          "type": "number",
+          "description": "Upfront amount paid at the moment of sale."
+        },
+        "creditAmount": {
+          "type": "number",
+          "description": "Remaining financed amount added to customer balance."
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Customer document ID (required for credit sales, empty for walk-in cash sales)."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name of the buyer or 'Público general'."
+        },
+        "saleDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local sale date in YYYY-MM-DD format."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "concept",
+        "category",
+        "quantity",
+        "unitPrice",
+        "total",
+        "paymentType",
+        "paymentMethod",
+        "downPayment",
+        "creditAmount",
+        "customerId",
+        "customerName",
+        "saleDate",
+        "createdAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Installment payment (abono) applied against a customer's store credit balance.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the store owner."
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the customer making the payment."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Snapshot of customer name."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount paid toward credit balance."
+        },
+        "method": {
+          "type": "string",
+          "enum": ["efectivo", "tarjeta", "transferencia"],
+          "description": "Payment method."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional note or transfer reference."
+        },
+        "paymentDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local payment date in YYYY-MM-DD format."
+        },
+        "balanceAfter": {
+          "type": "number",
+          "description": "Customer balance immediately after applying this payment."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        }
+      },
+      "required": [
+        "ownerId",
+        "customerId",
+        "customerName",
+        "amount",
+        "method",
+        "note",
+        "paymentDate",
+        "balanceAfter",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Store customers and their direct credit balances, strictly isolated per store owner."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Sales ledger for sneakers, apparel, and fashion accessories."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Installment payment ledger (abonos) linked to customer accounts."
+    }
+  }
+}

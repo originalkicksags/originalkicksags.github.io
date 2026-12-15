@@ -1,0 +1,211 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'originalkicksags@gmail.com';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidPaymentMethod(val) {
+      return val is string && val in ['efectivo', 'tarjeta', 'transferencia'];
+    }
+
+    // --- Entity Validation Blueprints (Synchronized with firebase-blueprint.json) ---
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'phone', 'creditLimit',
+          'currentBalance', 'totalPurchases', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'phone', 'creditLimit',
+          'currentBalance', 'totalPurchases', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 30
+        && data.creditLimit is number && data.creditLimit >= 0 && data.creditLimit <= 1000000
+        && data.currentBalance is number && data.currentBalance >= 0 && data.currentBalance <= 1000000
+        && data.totalPurchases is number && data.totalPurchases >= 0 && data.totalPurchases <= 10000000
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'ownerId', 'concept', 'category', 'quantity', 'unitPrice', 'total',
+          'paymentType', 'paymentMethod', 'downPayment', 'creditAmount',
+          'customerId', 'customerName', 'saleDate', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'concept', 'category', 'quantity', 'unitPrice', 'total',
+          'paymentType', 'paymentMethod', 'downPayment', 'creditAmount',
+          'customerId', 'customerName', 'saleDate', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.concept is string && data.concept.size() >= 1 && data.concept.size() <= 140
+        && data.category is string && data.category in ['tenis', 'ropa', 'accesorios']
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 999
+        && data.unitPrice is number && data.unitPrice > 0 && data.unitPrice <= 500000
+        && data.total is number && data.total > 0 && data.total <= 5000000
+        && data.paymentType is string && data.paymentType in ['contado', 'credito']
+        && isValidPaymentMethod(data.paymentMethod)
+        && data.downPayment is number && data.downPayment >= 0 && data.downPayment <= data.total
+        && data.creditAmount is number && data.creditAmount >= 0 && data.creditAmount <= data.total
+        && ((data.paymentType == 'contado' && data.creditAmount == 0) || (data.paymentType == 'credito' && data.creditAmount > 0))
+        && (data.downPayment + data.creditAmount) >= (data.total - 0.02)
+        && (data.downPayment + data.creditAmount) <= (data.total + 0.02)
+        && data.customerId is string && data.customerId.size() <= 128
+        && ((data.paymentType == 'credito' && isValidId(data.customerId))
+            || (data.paymentType == 'contado' && (data.customerId == '' || isValidId(data.customerId))))
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && isValidDateString(data.saleDate)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'ownerId', 'customerId', 'customerName', 'amount',
+          'method', 'note', 'paymentDate', 'balanceAfter', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'customerId', 'customerName', 'amount',
+          'method', 'note', 'paymentDate', 'balanceAfter', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.customerId)
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000
+        && isValidPaymentMethod(data.method)
+        && data.note is string && data.note.size() <= 200
+        && isValidDateString(data.paymentDate)
+        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 1000000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Customers Collection (contains PII: phone) ---
+    match /customers/{customerId} {
+      allow get: if isVerified()
+        && isValidId(customerId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit customer profile & credit limit
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'creditLimit', 'notes', 'updatedAt'])
+          // Action 2: Sync balance and cumulative purchases on sale create/void
+          || incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'totalPurchases', 'updatedAt'])
+          // Action 3: Sync balance on installment payment create/void
+          || incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(customerId)
+        && existing().ownerId == request.auth.uid
+        && existing().currentBalance == 0;
+    }
+
+    // --- Sales Collection ---
+    match /sales/{saleId} {
+      allow get: if isVerified()
+        && isValidId(saleId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(saleId)
+        && isValidSale(incoming())
+        && incoming().createdAt == request.time
+        && (
+          (incoming().paymentType == 'contado' && incoming().customerId == '')
+          || (
+            incoming().customerId != ''
+            && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+            && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.ownerId == request.auth.uid
+            && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.updatedAt == request.time
+          )
+        );
+
+      // Sales are immutable ledger entries
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(saleId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // --- Payments (Abonos) Collection ---
+    match /payments/{paymentId} {
+      allow get: if isVerified()
+        && isValidId(paymentId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(paymentId)
+        && isValidPayment(incoming())
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.updatedAt == request.time;
+
+      // Payments are immutable ledger entries
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(paymentId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
