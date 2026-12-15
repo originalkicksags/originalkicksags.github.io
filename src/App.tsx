@@ -28,7 +28,7 @@ import type {
   Payment,
   Sale,
 } from './types/store';
-import { ALLOWED_USER_EMAIL, isAllowedUserEmail } from './utils/ledger';
+import { isAllowedUserEmail } from './utils/ledger';
 import {
   createCustomerFs,
   createPaymentFs,
@@ -140,10 +140,9 @@ export default function App() {
       }
 
       if (!currentUser.emailVerified || !isAllowedUserEmail(currentUser.email)) {
-        const attempted = currentUser.email || 'la cuenta seleccionada';
         setUser(null);
         setAuthError(
-          `Acceso denegado: "${attempted}" no tiene permiso para entrar. Inicia sesión únicamente con ${ALLOWED_USER_EMAIL}.`,
+          'Acceso denegado: esta cuenta de Google no está autorizada para ingresar.',
         );
         setAuthReady(true);
         void signOut(auth);
@@ -292,10 +291,9 @@ export default function App() {
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       if (!cred.user.emailVerified || !isAllowedUserEmail(cred.user.email)) {
-        const attempted = cred.user.email || 'la cuenta seleccionada';
         await signOut(auth);
         setAuthError(
-          `Acceso denegado: "${attempted}" no tiene permiso para entrar. Inicia sesión únicamente con ${ALLOWED_USER_EMAIL}.`,
+          'Acceso denegado: esta cuenta de Google no está autorizada para ingresar.',
         );
         return;
       }

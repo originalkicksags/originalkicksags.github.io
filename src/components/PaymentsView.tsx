@@ -133,93 +133,175 @@ export function PaymentsView({
         </div>
       </div>
 
-      {/* Payments Table */}
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        {filteredPayments.length === 0 ? (
-          <div className="p-10 text-center space-y-3">
-            <p className="text-sm font-medium text-slate-900">
-              {payments.length === 0
-                ? 'Aún no hay abonos registrados'
-                : 'No hay abonos que coincidan con la búsqueda'}
-            </p>
-            <p className="text-xs text-slate-500">
-              Cuando un cliente abone a su saldo de crédito directo, el movimiento aparecerá aquí.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-3 px-4 whitespace-nowrap">Fecha</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Cliente</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Método</th>
-                  <th className="py-3 px-4">Nota / Referencia</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Monto abonado</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Saldo tras abono</th>
-                  <th className="py-3 px-4 text-right whitespace-nowrap">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-sm">
-                {filteredPayments.map((payment) => (
-                  <tr key={payment.id} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-slate-600 whitespace-nowrap">
-                      {formatFullDate(payment.paymentDate)}
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-900 whitespace-nowrap">
+      {/* Payments Records: Cards on Mobile, Table on Desktop */}
+      {filteredPayments.length === 0 ? (
+        <section className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
+          <p className="text-sm font-medium text-slate-900">
+            {payments.length === 0
+              ? 'Aún no hay abonos registrados'
+              : 'No hay abonos que coincidan con la búsqueda'}
+          </p>
+          <p className="text-xs text-slate-500">
+            Cuando un cliente abone a su saldo de crédito directo, el movimiento aparecerá aquí.
+          </p>
+        </section>
+      ) : (
+        <>
+          {/* Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {filteredPayments.map((payment) => (
+              <article
+                key={payment.id}
+                className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-900 leading-snug">
                       {payment.customerName}
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
+                    </p>
+                    <p className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
+                      {formatFullDate(payment.paymentDate)}
+                    </p>
+                  </div>
+                  <p className="font-mono tabular-nums text-base font-semibold text-emerald-700 shrink-0">
+                    +{formatCurrency(payment.amount)}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs pt-2.5 border-t border-slate-100">
+                  <div>
+                    <p className="text-slate-500">Método</p>
+                    <p className="font-medium text-slate-800 mt-0.5">
                       {PAYMENT_METHOD_LABELS[payment.method]}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600 min-w-[180px]">
-                      {payment.note || <span className="text-slate-400">Sin nota</span>}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700 whitespace-nowrap">
-                      +{formatCurrency(payment.amount)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-slate-500">Saldo tras abono</p>
+                    <p className="font-mono tabular-nums font-medium text-slate-800 mt-0.5">
                       {formatCurrency(payment.balanceAfter)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      {confirmDeleteId === payment.id ? (
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeletePayment(payment);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="px-2 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
-                          >
-                            Confirmar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          aria-label={`Eliminar abono de ${payment.customerName}`}
-                          onClick={() => setConfirmDeleteId(payment.id)}
-                          className="p-1.5 text-slate-400 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-slate-500">Nota / Referencia</p>
+                    <p className="text-slate-700 mt-0.5">
+                      {payment.note || <span className="text-slate-400">Sin nota</span>}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end">
+                  {confirmDeleteId === payment.id ? (
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeletePayment(payment);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer"
+                      >
+                        Confirmar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Eliminar abono de ${payment.customerName}`}
+                      onClick={() => setConfirmDeleteId(payment.id)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Eliminar
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
           </div>
-        )}
-      </section>
+
+          {/* Desktop Table */}
+          <section className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                    <th className="py-3 px-4 whitespace-nowrap">Fecha</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Cliente</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Método</th>
+                    <th className="py-3 px-4">Nota / Referencia</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Monto abonado</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Saldo tras abono</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Acción</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-sm">
+                  {filteredPayments.map((payment) => (
+                    <tr key={payment.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 px-4 font-mono tabular-nums text-xs text-slate-600 whitespace-nowrap">
+                        {formatFullDate(payment.paymentDate)}
+                      </td>
+                      <td className="py-3.5 px-4 font-medium text-slate-900 whitespace-nowrap">
+                        {payment.customerName}
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
+                        {PAYMENT_METHOD_LABELS[payment.method]}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600 min-w-[180px]">
+                        {payment.note || <span className="text-slate-400">Sin nota</span>}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700 whitespace-nowrap">
+                        +{formatCurrency(payment.amount)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                        {formatCurrency(payment.balanceAfter)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        {confirmDeleteId === payment.id ? (
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeletePayment(payment);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="px-2 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded cursor-pointer"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Eliminar abono de ${payment.customerName}`}
+                            onClick={() => setConfirmDeleteId(payment.id)}
+                            className="p-1.5 text-slate-400 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
     </div>
   );
 }

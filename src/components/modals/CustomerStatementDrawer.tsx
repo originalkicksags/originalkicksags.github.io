@@ -185,56 +185,114 @@ export function CustomerStatementDrawer({
               Este cliente aún no tiene compras ni abonos registrados.
             </div>
           ) : (
-            <div className="divide-y divide-slate-200">
-              {entries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="px-6 py-4 flex items-start justify-between gap-4"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900">{entry.concept}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      <span className="font-mono tabular-nums">{formatFullDate(entry.date)}</span>
-                      <span className="mx-1.5" aria-hidden="true">·</span>
-                      <span>
+            <>
+              {/* Mobile Cards */}
+              <div className="md:hidden space-y-2.5 p-4 bg-[#F8F9FA]">
+                {entries.map((entry) => (
+                  <article
+                    key={entry.id}
+                    className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 leading-snug">
+                        {entry.concept}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1">
                         {entry.kind === 'payment'
                           ? `Abono ${PAYMENT_METHOD_LABELS[entry.method]}`
                           : `${entry.category ? CATEGORY_LABELS[entry.category] : 'Venta'} · ${
                               entry.paymentType === 'credito' ? 'Crédito directo' : 'Contado'
                             }`}
-                      </span>
-                    </p>
-                    {entry.note && (
-                      <p className="text-xs text-slate-500 mt-1">{entry.note}</p>
-                    )}
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    {entry.kind === 'payment' ? (
-                      <p className="font-mono tabular-nums text-sm font-semibold text-emerald-700">
-                        -{formatCurrency(entry.totalAmount)}
                       </p>
-                    ) : entry.balanceDelta > 0 ? (
-                      <>
-                        <p className="font-mono tabular-nums text-sm font-semibold text-amber-800">
-                          +{formatCurrency(entry.balanceDelta)}
+                      <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
+                        {formatFullDate(entry.date)}
+                      </p>
+                      {entry.note && (
+                        <p className="text-xs text-slate-500 mt-1.5 pt-1.5 border-t border-slate-100">
+                          {entry.note}
                         </p>
-                        <p className="font-mono tabular-nums text-[11px] text-slate-500 mt-0.5">
-                          Total {formatCurrency(entry.totalAmount)}
+                      )}
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      {entry.kind === 'payment' ? (
+                        <p className="font-mono tabular-nums text-sm font-semibold text-emerald-700">
+                          -{formatCurrency(entry.totalAmount)}
                         </p>
-                      </>
-                    ) : (
-                      <>
-                        <p className="font-mono tabular-nums text-sm font-semibold text-slate-700">
-                          {formatCurrency(entry.totalAmount)}
+                      ) : entry.balanceDelta > 0 ? (
+                        <>
+                          <p className="font-mono tabular-nums text-sm font-semibold text-amber-800">
+                            +{formatCurrency(entry.balanceDelta)}
+                          </p>
+                          <p className="font-mono tabular-nums text-[11px] text-slate-500 mt-0.5">
+                            Total {formatCurrency(entry.totalAmount)}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-mono tabular-nums text-sm font-semibold text-slate-700">
+                            {formatCurrency(entry.totalAmount)}
+                          </p>
+                          <p className="text-[11px] text-emerald-700 mt-0.5">Pagado de contado</p>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+
+              {/* Desktop Divided List */}
+              <div className="hidden md:block divide-y divide-slate-200">
+                {entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="px-6 py-4 flex items-start justify-between gap-4"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-900">{entry.concept}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        <span className="font-mono tabular-nums">{formatFullDate(entry.date)}</span>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span>
+                          {entry.kind === 'payment'
+                            ? `Abono ${PAYMENT_METHOD_LABELS[entry.method]}`
+                            : `${entry.category ? CATEGORY_LABELS[entry.category] : 'Venta'} · ${
+                                entry.paymentType === 'credito' ? 'Crédito directo' : 'Contado'
+                              }`}
+                        </span>
+                      </p>
+                      {entry.note && (
+                        <p className="text-xs text-slate-500 mt-1">{entry.note}</p>
+                      )}
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      {entry.kind === 'payment' ? (
+                        <p className="font-mono tabular-nums text-sm font-semibold text-emerald-700">
+                          -{formatCurrency(entry.totalAmount)}
                         </p>
-                        <p className="text-[11px] text-emerald-700 mt-0.5">Pagado de contado</p>
-                      </>
-                    )}
+                      ) : entry.balanceDelta > 0 ? (
+                        <>
+                          <p className="font-mono tabular-nums text-sm font-semibold text-amber-800">
+                            +{formatCurrency(entry.balanceDelta)}
+                          </p>
+                          <p className="font-mono tabular-nums text-[11px] text-slate-500 mt-0.5">
+                            Total {formatCurrency(entry.totalAmount)}
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <p className="font-mono tabular-nums text-sm font-semibold text-slate-700">
+                            {formatCurrency(entry.totalAmount)}
+                          </p>
+                          <p className="text-[11px] text-emerald-700 mt-0.5">Pagado de contado</p>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>

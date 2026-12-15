@@ -344,133 +344,229 @@ export function DashboardView({
       {/* Bottom Operational Split: Top Debtors + Recent Movements */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Top Debtors */}
-        <section className="xl:col-span-6 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-display text-sm font-semibold text-slate-900">
-                Saldos pendientes prioritarios
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Clientes con mayor adeudo en crédito directo
-              </p>
+        <section className="xl:col-span-6">
+          {/* Mobile Header + Standalone Cards */}
+          <div className="md:hidden space-y-3">
+            <div className="flex items-center justify-between gap-3 px-0.5">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Saldos pendientes prioritarios
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Clientes con mayor adeudo en crédito directo
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('clientes')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Ver todos
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('clientes')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Ver todos
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
 
-          {topDebtors.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              Todos tus clientes están al corriente con saldo en $0.00.
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-200">
-              {topDebtors.map((customer) => {
-                const health = getCustomerCreditStatus(customer);
-                return (
-                  <div
-                    key={customer.id}
-                    className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+            {topDebtors.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+                Todos tus clientes están al corriente con saldo en $0.00.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {topDebtors.map((customer) => {
+                  const health = getCustomerCreditStatus(customer);
+                  return (
+                    <article
+                      key={customer.id}
+                      className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenCustomerStatement(customer.id)}
+                            className="text-sm font-semibold text-slate-900 hover:text-blue-700 text-left cursor-pointer"
+                          >
+                            {customer.name}
+                          </button>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            <span className="font-mono tabular-nums">
+                              Límite {formatCurrency(customer.creditLimit)}
+                            </span>
+                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            <span
+                              className={
+                                health.status === 'limite-excedido'
+                                  ? 'text-red-700 font-medium'
+                                  : 'text-slate-500'
+                              }
+                            >
+                              {health.utilizationPercent}% usado
+                            </span>
+                          </p>
+                        </div>
+                        <span className="font-mono tabular-nums text-base font-semibold text-amber-800 shrink-0">
+                          {formatCurrency(customer.currentBalance)}
+                        </span>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => onOpenCustomerStatement(customer.id)}
-                          className="text-sm font-medium text-slate-900 hover:text-blue-700 truncate text-left cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                         >
-                          {customer.name}
+                          Estado
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Registrar abono para ${customer.name}`}
+                          onClick={() => onOpenPaymentForCustomer(customer.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                          Abonar
                         </button>
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-                        <span className="font-mono tabular-nums">
-                          Límite {formatCurrency(customer.creditLimit)}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Divided List Panel */}
+          <div className="hidden md:flex bg-white border border-slate-200 rounded-xl overflow-hidden flex-col h-full">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Saldos pendientes prioritarios
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Clientes con mayor adeudo en crédito directo
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('clientes')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Ver todos
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {topDebtors.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                Todos tus clientes están al corriente con saldo en $0.00.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {topDebtors.map((customer) => {
+                  const health = getCustomerCreditStatus(customer);
+                  return (
+                    <div
+                      key={customer.id}
+                      className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenCustomerStatement(customer.id)}
+                            className="text-sm font-medium text-slate-900 hover:text-blue-700 truncate text-left cursor-pointer"
+                          >
+                            {customer.name}
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                          <span className="font-mono tabular-nums">
+                            Límite {formatCurrency(customer.creditLimit)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={
+                              health.status === 'limite-excedido'
+                                ? 'text-red-700 font-medium'
+                                : 'text-slate-500'
+                            }
+                          >
+                            {health.utilizationPercent}% usado
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-mono tabular-nums text-sm font-semibold text-amber-800">
+                          {formatCurrency(customer.currentBalance)}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={
-                            health.status === 'limite-excedido'
-                              ? 'text-red-700 font-medium'
-                              : 'text-slate-500'
-                          }
+                        <button
+                          type="button"
+                          aria-label={`Registrar abono para ${customer.name}`}
+                          onClick={() => onOpenPaymentForCustomer(customer.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          {health.utilizationPercent}% usado
-                        </span>
+                          <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                          Abonar
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono tabular-nums text-sm font-semibold text-amber-800">
-                        {formatCurrency(customer.currentBalance)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Registrar abono para ${customer.name}`}
-                        onClick={() => onOpenPaymentForCustomer(customer.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-                        Abonar
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Recent Activity Feed */}
-        <section className="xl:col-span-6 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="font-display text-sm font-semibold text-slate-900">
-                Movimientos recientes
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Últimas ventas y abonos registrados en caja
-              </p>
+        <section className="xl:col-span-6">
+          {/* Mobile Header + Standalone Cards */}
+          <div className="md:hidden space-y-3">
+            <div className="flex items-center justify-between gap-3 px-0.5">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Movimientos recientes
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Últimas ventas y abonos registrados en caja
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('ventas')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Ver historial
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('ventas')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Ver historial
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
 
-          {recentActivity.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              Aún no hay movimientos registrados.
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-200">
-              {recentActivity.map((item) => (
-                <div
-                  key={item.id}
-                  className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-slate-900 truncate">{item.title}</p>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                      <span>{item.customerName}</span>
-                      <span className="mx-1.5" aria-hidden="true">·</span>
-                      <span>{item.subtitle}</span>
-                      <span className="mx-1.5" aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{formatShortDate(item.date)}</span>
-                    </p>
-                  </div>
+            {recentActivity.length === 0 ? (
+              <div className="bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500">
+                Aún no hay movimientos registrados.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {recentActivity.map((item) => (
+                  <article
+                    key={item.id}
+                    className="bg-white border border-slate-200 rounded-xl p-4 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900 leading-snug">
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1">
+                        <span>{item.customerName}</span>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span>{item.subtitle}</span>
+                      </p>
+                      <p className="text-xs text-slate-400 font-mono tabular-nums mt-0.5">
+                        {formatShortDate(item.date)}
+                      </p>
+                    </div>
 
-                  <div className="text-right shrink-0">
                     <p
-                      className={`font-mono tabular-nums text-sm font-semibold ${
+                      className={`font-mono tabular-nums text-sm font-semibold shrink-0 ${
                         item.kind === 'payment'
                           ? 'text-emerald-700'
                           : item.paymentType === 'credito'
@@ -478,13 +574,79 @@ export function DashboardView({
                             : 'text-slate-900'
                       }`}
                     >
-                      {item.kind === 'payment' ? `+${formatCurrency(item.amount)}` : formatCurrency(item.amount)}
+                      {item.kind === 'payment'
+                        ? `+${formatCurrency(item.amount)}`
+                        : formatCurrency(item.amount)}
                     </p>
-                  </div>
-                </div>
-              ))}
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Divided List Panel */}
+          <div className="hidden md:flex bg-white border border-slate-200 rounded-xl overflow-hidden flex-col h-full">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-slate-900">
+                  Movimientos recientes
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Últimas ventas y abonos registrados en caja
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('ventas')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Ver historial
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
-          )}
+
+            {recentActivity.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                Aún no hay movimientos registrados.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-200">
+                {recentActivity.map((item) => (
+                  <div
+                    key={item.id}
+                    className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-900 truncate">{item.title}</p>
+                      <p className="text-xs text-slate-500 truncate mt-0.5">
+                        <span>{item.customerName}</span>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span>{item.subtitle}</span>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{formatShortDate(item.date)}</span>
+                      </p>
+                    </div>
+
+                    <div className="text-right shrink-0">
+                      <p
+                        className={`font-mono tabular-nums text-sm font-semibold ${
+                          item.kind === 'payment'
+                            ? 'text-emerald-700'
+                            : item.paymentType === 'credito'
+                              ? 'text-amber-800'
+                              : 'text-slate-900'
+                        }`}
+                      >
+                        {item.kind === 'payment'
+                          ? `+${formatCurrency(item.amount)}`
+                          : formatCurrency(item.amount)}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       </div>
     </div>

@@ -13,7 +13,6 @@ export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: 'select_account',
-  login_hint: 'originalkicksags@gmail.com',
 });
 
 export enum OperationType {
