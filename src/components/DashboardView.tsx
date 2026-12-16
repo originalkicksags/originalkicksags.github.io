@@ -251,17 +251,19 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className="h-64 w-full min-w-0 flex-1">
+          <div className="h-64 min-h-[256px] w-full min-w-0 xl:flex-1">
             {trendData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-sm text-slate-500">
+              <div className="h-full min-h-[256px] flex items-center justify-center text-sm text-slate-500">
                 No hay ventas en este periodo.
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={trendData} margin={{ top: 4, right: 4, left: -12, bottom: 0 }}>
+              <ResponsiveContainer width="100%" height="100%" minHeight={256}>
+                <BarChart data={trendData} margin={{ top: 8, right: 6, left: -12, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
                   <XAxis
                     dataKey="label"
+                    interval="preserveStartEnd"
+                    minTickGap={16}
                     tick={{ fontSize: 11, fill: '#64748B' }}
                     axisLine={{ stroke: '#E2E8F0' }}
                     tickLine={false}
