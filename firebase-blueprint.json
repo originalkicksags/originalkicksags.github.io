@@ -153,6 +153,11 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of the last edit or customer sync."
         }
       },
       "required": [
@@ -289,6 +294,11 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp of the last edit or balance recalculation."
         }
       },
       "required": [

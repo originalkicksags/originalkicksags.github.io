@@ -5,6 +5,7 @@ import type {
   PaymentMethod,
   PaymentType,
   ProductCategory,
+  Sale,
   SaleItem,
 } from '../../types/store';
 import {
@@ -15,6 +16,7 @@ import {
   computeSaleItemAmounts,
   formatCurrency,
   formatDiscountPercent,
+  getSaleItems,
   getTodayDateString,
   validateMultiItemSaleInput,
   type SaleItemDraft,
@@ -41,8 +43,9 @@ export interface NewSaleSubmitData {
 interface NewSaleModalProps {
   open: boolean;
   customers: Customer[];
+  editingSale?: Sale | null;
   onClose: () => void;
-  onSubmit: (data: NewSaleSubmitData) => Promise<void> | void;
+  onSubmit: (data: NewSaleSubmitData, existingSaleId?: string) => Promise<void> | void;
   onQuickCreateCustomer: () => void;
 }
 
@@ -79,9 +82,22 @@ function rowToDraft(row: SaleItemFormRow): SaleItemDraft {
   };
 }
 
+function rowsFromSale(sale: Sale): SaleItemFormRow[] {
+  return getSaleItems(sale).map((item, idx) => ({
+    rowId: `edit_${sale.id}_${idx}`,
+    concept: item.concept,
+    category: item.category,
+    quantityStr: String(item.quantity),
+    unitPriceStr: String(item.unitPrice),
+    discountEnabled: Boolean(item.discountEnabled),
+    discountPercentStr: item.discountEnabled ? String(item.discountPercent) : '',
+  }));
+}
+
 export function NewSaleModal({
   open,
   customers,
+  editingSale = null,
   onClose,
   onSubmit,
   onQuickCreateCustomer,
@@ -97,16 +113,27 @@ export function NewSaleModal({
 
   useEffect(() => {
     if (open) {
-      setRows([createEmptyItemRow(0)]);
-      setPaymentType('contado');
-      setPaymentMethod('efectivo');
-      setDownPaymentStr('0');
-      setCustomerId('');
-      setSaleDate(getTodayDateString());
+      if (editingSale) {
+        setRows(rowsFromSale(editingSale));
+        setPaymentType(editingSale.paymentType);
+        setPaymentMethod(editingSale.paymentMethod);
+        setDownPaymentStr(
+          editingSale.paymentType === 'credito' ? String(editingSale.downPayment) : '0',
+        );
+        setCustomerId(editingSale.customerId);
+        setSaleDate(editingSale.saleDate);
+      } else {
+        setRows([createEmptyItemRow(0)]);
+        setPaymentType('contado');
+        setPaymentMethod('efectivo');
+        setDownPaymentStr('0');
+        setCustomerId('');
+        setSaleDate(getTodayDateString());
+      }
       setError(null);
       setSubmitting(false);
     }
-  }, [open]);
+  }, [open, editingSale]);
 
   const rawDownPayment = Number.parseFloat(downPaymentStr) || 0;
 
@@ -122,11 +149,18 @@ export function NewSaleModal({
     [customers, customerId],
   );
 
+  const previousCreditForSelected =
+    editingSale && selectedCustomer && editingSale.customerId === selectedCustomer.id
+      ? editingSale.creditAmount
+      : 0;
+
   const exceedsCreditLimit =
     paymentType === 'credito' &&
     selectedCustomer !== null &&
     selectedCustomer.creditLimit > 0 &&
-    selectedCustomer.currentBalance + summary.creditAmount > selectedCustomer.creditLimit;
+    Math.max(0, selectedCustomer.currentBalance - previousCreditForSelected) +
+      summary.creditAmount >
+      selectedCustomer.creditLimit;
 
   if (!open) return null;
 
@@ -165,23 +199,26 @@ export function NewSaleModal({
     setError(null);
     setSubmitting(true);
     try {
-      await onSubmit({
-        concept: summary.summaryConcept,
-        category: summary.primaryCategory,
-        quantity: summary.totalQuantity,
-        unitPrice: summary.effectiveUnitPrice,
-        subtotal: summary.subtotal,
-        discountTotal: summary.discountTotal,
-        items: summary.items,
-        paymentType,
-        paymentMethod,
-        downPayment: summary.downPayment,
-        creditAmount: summary.creditAmount,
-        total: summary.total,
-        customerId: selectedCustomer ? selectedCustomer.id : '',
-        customerName: selectedCustomer ? selectedCustomer.name : 'Público general',
-        saleDate,
-      });
+      await onSubmit(
+        {
+          concept: summary.summaryConcept,
+          category: summary.primaryCategory,
+          quantity: summary.totalQuantity,
+          unitPrice: summary.effectiveUnitPrice,
+          subtotal: summary.subtotal,
+          discountTotal: summary.discountTotal,
+          items: summary.items,
+          paymentType,
+          paymentMethod,
+          downPayment: summary.downPayment,
+          creditAmount: summary.creditAmount,
+          total: summary.total,
+          customerId: selectedCustomer ? selectedCustomer.id : '',
+          customerName: selectedCustomer ? selectedCustomer.name : 'Público general',
+          saleDate,
+        },
+        editingSale?.id,
+      );
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar la venta.');
@@ -205,10 +242,12 @@ export function NewSaleModal({
               id="new-sale-modal-title"
               className="font-display text-base font-semibold text-slate-900"
             >
-              Registrar nueva venta
+              {editingSale ? 'Editar venta' : 'Registrar nueva venta'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Agrega uno o varios artículos y activa descuentos individuales por producto
+              {editingSale
+                ? 'Actualiza artículos, descuentos, modalidad o cliente y recalcula los saldos asociados'
+                : 'Agrega uno o varios artículos y activa descuentos individuales por producto'}
             </p>
           </div>
           <button
@@ -281,7 +320,7 @@ export function NewSaleModal({
 
                       {/* Concept + Category */}
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                        <div className="sm:col-span-7 space-y-1">
+                        <div className="sm:col-span-6 space-y-1">
                           <label
                             htmlFor={`sale-concept-${row.rowId}`}
                             className="block text-xs font-medium text-slate-700"
@@ -300,16 +339,16 @@ export function NewSaleModal({
                           />
                         </div>
 
-                        <div className="sm:col-span-5 space-y-1">
+                        <div className="sm:col-span-6 space-y-1">
                           <span className="block text-xs font-medium text-slate-700">Categoría</span>
-                          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-lg">
+                          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)] gap-1 p-1 bg-slate-200/70 rounded-lg">
                             {(['tenis', 'ropa', 'accesorios'] as const).map((cat) => (
                               <button
                                 key={cat}
                                 type="button"
                                 onClick={() => updateRow(row.rowId, { category: cat })}
                                 aria-pressed={row.category === cat}
-                                className={`py-1.5 px-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer truncate ${
+                                className={`py-1.5 px-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                                   row.category === cat
                                     ? 'bg-white text-slate-900 shadow-xs'
                                     : 'text-slate-600 hover:text-slate-900'
@@ -657,7 +696,11 @@ export function NewSaleModal({
                 disabled={submitting}
                 className="px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
-                {submitting ? 'Guardando...' : 'Guardar venta'}
+                {submitting
+                  ? 'Guardando...'
+                  : editingSale
+                    ? 'Guardar cambios'
+                    : 'Guardar venta'}
               </button>
             </div>
           </div>

@@ -37,6 +37,12 @@ service cloud.firestore {
       return val is string && val in ['efectivo', 'tarjeta', 'transferencia'];
     }
 
+    function isCustomerSyncedAfter(custId) {
+      return existsAfter(/databases/$(database)/documents/customers/$(custId))
+        && getAfter(/databases/$(database)/documents/customers/$(custId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/customers/$(custId)).data.updatedAt == request.time;
+    }
+
     // --- Entity Validation Blueprints (Synchronized with firebase-blueprint.json) ---
     function isValidCustomer(data) {
       return data.keys().hasAll([
@@ -95,7 +101,7 @@ service cloud.firestore {
           'ownerId', 'concept', 'category', 'quantity', 'unitPrice', 'total',
           'subtotal', 'discountTotal', 'items',
           'paymentType', 'paymentMethod', 'downPayment', 'creditAmount',
-          'customerId', 'customerName', 'saleDate', 'createdAt'
+          'customerId', 'customerName', 'saleDate', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
@@ -119,7 +125,8 @@ service cloud.firestore {
             || (data.paymentType == 'contado' && (data.customerId == '' || isValidId(data.customerId))))
         && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100
         && isValidDateString(data.saleDate)
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidPayment(data) {
@@ -129,7 +136,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'customerId', 'customerName', 'amount',
-          'method', 'note', 'paymentDate', 'balanceAfter', 'createdAt'
+          'method', 'note', 'paymentDate', 'balanceAfter', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
@@ -140,7 +147,8 @@ service cloud.firestore {
         && data.note is string && data.note.size() <= 200
         && isValidDateString(data.paymentDate)
         && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 1000000
-        && data.createdAt is timestamp;
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     // --- Customers Collection (contains PII: phone) ---
@@ -168,9 +176,9 @@ service cloud.firestore {
         && (
           // Action 1: Edit customer profile & credit limit
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'creditLimit', 'notes', 'updatedAt'])
-          // Action 2: Sync balance and cumulative purchases on sale create/void
+          // Action 2: Sync balance and cumulative purchases on sale create/edit/void
           || incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'totalPurchases', 'updatedAt'])
-          // Action 3: Sync balance on installment payment create/void
+          // Action 3: Sync balance on installment payment create/edit/void
           || incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'updatedAt'])
         );
 
@@ -193,18 +201,46 @@ service cloud.firestore {
         && isValidId(saleId)
         && isValidSale(incoming())
         && incoming().createdAt == request.time
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
         && (
           (incoming().paymentType == 'contado' && incoming().customerId == '')
-          || (
-            incoming().customerId != ''
-            && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
-            && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.ownerId == request.auth.uid
-            && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.updatedAt == request.time
-          )
+          || (incoming().customerId != '' && isCustomerSyncedAfter(incoming().customerId))
         );
 
-      // Sales are immutable ledger entries
-      allow update: if false;
+      allow update: if isVerified()
+        && isValidId(saleId)
+        && isValidSale(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            // Action 1: Edit sale details & atomically recalculate linked customer(s)
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'concept', 'category', 'quantity', 'unitPrice',
+              'subtotal', 'discountTotal', 'items', 'total',
+              'paymentType', 'paymentMethod', 'downPayment', 'creditAmount',
+              'customerId', 'customerName', 'saleDate', 'updatedAt'
+            ])
+            && (
+              (incoming().paymentType == 'contado' && incoming().customerId == '')
+              || (incoming().customerId != '' && isCustomerSyncedAfter(incoming().customerId))
+            )
+            && (
+              existing().customerId == ''
+              || existing().customerId == incoming().customerId
+              || !exists(/databases/$(database)/documents/customers/$(existing().customerId))
+              || isCustomerSyncedAfter(existing().customerId)
+            )
+          )
+          || (
+            // Action 2: Sync denormalized customerName when customer profile is edited
+            incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'updatedAt'])
+            && incoming().customerId != ''
+            && isCustomerSyncedAfter(incoming().customerId)
+          )
+        );
 
       allow delete: if isVerified()
         && isValidId(saleId)
@@ -224,12 +260,41 @@ service cloud.firestore {
         && isValidId(paymentId)
         && isValidPayment(incoming())
         && incoming().createdAt == request.time
-        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
-        && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.ownerId == request.auth.uid
-        && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.updatedAt == request.time;
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time)
+        && isCustomerSyncedAfter(incoming().customerId);
 
-      // Payments are immutable ledger entries
-      allow update: if false;
+      allow update: if isVerified()
+        && isValidId(paymentId)
+        && isValidPayment(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            // Action 1: Edit payment details & atomically recalculate linked customer(s)
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerId', 'customerName', 'amount', 'method',
+              'note', 'paymentDate', 'balanceAfter', 'updatedAt'
+            ])
+            && isCustomerSyncedAfter(incoming().customerId)
+            && (
+              existing().customerId == incoming().customerId
+              || !exists(/databases/$(database)/documents/customers/$(existing().customerId))
+              || isCustomerSyncedAfter(existing().customerId)
+            )
+          )
+          || (
+            // Action 2: Recalculate balanceAfter snapshot when sibling ledger entry changes
+            incoming().diff(existing()).affectedKeys().hasOnly(['balanceAfter', 'updatedAt'])
+            && isCustomerSyncedAfter(incoming().customerId)
+          )
+          || (
+            // Action 3: Sync denormalized customerName when customer profile is edited
+            incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'updatedAt'])
+            && isCustomerSyncedAfter(incoming().customerId)
+          )
+        );
 
       allow delete: if isVerified()
         && isValidId(paymentId)

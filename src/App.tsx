@@ -39,6 +39,8 @@ import {
   deleteSaleFs,
   seedSampleDataFs,
   updateCustomerFs,
+  updatePaymentFs,
+  updateSaleFs,
 } from './services/storeService';
 import {
   downloadCustomerStatementPdf,
@@ -97,7 +99,9 @@ export default function App() {
 
   // Modals & Drawers
   const [saleModalOpen, setSaleModalOpen] = useState(false);
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
   const [paymentCustomerId, setPaymentCustomerId] = useState<string | null>(null);
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
@@ -125,8 +129,10 @@ export default function App() {
         setEditingCustomer(null);
       } else if (paymentModalOpen) {
         setPaymentModalOpen(false);
+        setEditingPayment(null);
       } else if (saleModalOpen) {
         setSaleModalOpen(false);
+        setEditingSale(null);
       } else if (statementCustomerId) {
         setStatementCustomerId(null);
       }
@@ -353,8 +359,11 @@ export default function App() {
       await signOut(auth);
       setStatementCustomerId(null);
       setSaleModalOpen(false);
+      setEditingSale(null);
       setPaymentModalOpen(false);
+      setEditingPayment(null);
       setCustomerModalOpen(false);
+      setEditingCustomer(null);
     } catch {
       showToast('No se pudo cerrar sesión.');
     }
@@ -364,8 +373,10 @@ export default function App() {
   const handleSaveCustomer = async (data: CustomerSubmitData, existingId?: string) => {
     if (!user) return;
     if (existingId) {
-      await updateCustomerFs(existingId, data);
-      showToast('Cliente actualizado correctamente.');
+      const existingCustomer = customers.find((c) => c.id === existingId);
+      if (!existingCustomer) return;
+      await updateCustomerFs(existingCustomer, data, sales, payments);
+      showToast('Cliente y registros asociados actualizados.');
     } else {
       await createCustomerFs(user.uid, data);
       showToast('Cliente agregado correctamente.');
@@ -379,13 +390,24 @@ export default function App() {
     showToast('Cliente eliminado.');
   };
 
-  const handleCreateSale = async (data: NewSaleSubmitData) => {
+  const handleSaveSale = async (data: NewSaleSubmitData, existingSaleId?: string) => {
     if (!user) return;
-    const linkedCustomer = data.customerId
+    const newCustomer = data.customerId
       ? (customers.find((c) => c.id === data.customerId) ?? null)
       : null;
 
-    await createSaleFs(user.uid, data, linkedCustomer);
+    if (existingSaleId) {
+      const oldSale = sales.find((s) => s.id === existingSaleId);
+      if (!oldSale) return;
+      const oldCustomer = oldSale.customerId
+        ? (customers.find((c) => c.id === oldSale.customerId) ?? null)
+        : null;
+      await updateSaleFs(oldSale, data, oldCustomer, newCustomer, sales, payments);
+      showToast('Venta actualizada y saldos recalculados.');
+      return;
+    }
+
+    await createSaleFs(user.uid, data, newCustomer, sales, payments);
     showToast(
       data.paymentType === 'credito'
         ? 'Venta a crédito registrada y saldo actualizado.'
@@ -399,20 +421,35 @@ export default function App() {
       ? (customers.find((c) => c.id === sale.customerId) ?? null)
       : null;
 
-    await deleteSaleFs(sale, linkedCustomer);
+    await deleteSaleFs(sale, linkedCustomer, sales, payments);
     showToast('Venta eliminada y saldo recalculado.');
   };
 
-  const handleCreatePayment = async (data: NewPaymentSubmitData, customer: Customer) => {
+  const handleSavePayment = async (
+    data: NewPaymentSubmitData,
+    customer: Customer,
+    existingPaymentId?: string,
+  ) => {
     if (!user) return;
-    await createPaymentFs(user.uid, data, customer);
+    if (existingPaymentId) {
+      const oldPayment = payments.find((p) => p.id === existingPaymentId);
+      if (!oldPayment) return;
+      const oldCustomer = oldPayment.customerId
+        ? (customers.find((c) => c.id === oldPayment.customerId) ?? null)
+        : null;
+      await updatePaymentFs(oldPayment, data, oldCustomer, customer, sales, payments);
+      showToast('Abono actualizado y saldos recalculados.');
+      return;
+    }
+
+    await createPaymentFs(user.uid, data, customer, sales, payments);
     showToast('Abono registrado y saldo actualizado.');
   };
 
   const handleDeletePayment = async (payment: Payment) => {
     if (!user) return;
     const customer = customers.find((c) => c.id === payment.customerId) ?? null;
-    await deletePaymentFs(payment, customer);
+    await deletePaymentFs(payment, customer, sales, payments);
     showToast('Abono revertido y saldo restaurado.');
   };
 
@@ -427,8 +464,25 @@ export default function App() {
     }
   };
 
+  const openNewSaleModal = () => {
+    setEditingSale(null);
+    setSaleModalOpen(true);
+  };
+
+  const openEditSaleModal = (sale: Sale) => {
+    setEditingSale(sale);
+    setSaleModalOpen(true);
+  };
+
   const openPaymentModal = (customerId: string | null = null) => {
+    setEditingPayment(null);
     setPaymentCustomerId(customerId);
+    setPaymentModalOpen(true);
+  };
+
+  const openEditPaymentModal = (payment: Payment) => {
+    setEditingPayment(payment);
+    setPaymentCustomerId(payment.customerId);
     setPaymentModalOpen(true);
   };
 
@@ -517,7 +571,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setSaleModalOpen(true)}
+              onClick={openNewSaleModal}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -546,7 +600,7 @@ export default function App() {
                   period={period}
                   onPeriodChange={setPeriod}
                   onNavigate={setActiveSection}
-                  onOpenNewSale={() => setSaleModalOpen(true)}
+                  onOpenNewSale={openNewSaleModal}
                   onOpenPaymentForCustomer={(id) => openPaymentModal(id)}
                   onOpenCustomerStatement={(id) => setStatementCustomerId(id)}
                   onLoadSampleData={handleSeedCloudData}
@@ -557,7 +611,8 @@ export default function App() {
               {activeSection === 'ventas' && (
                 <SalesView
                   sales={sales}
-                  onOpenNewSale={() => setSaleModalOpen(true)}
+                  onOpenNewSale={openNewSaleModal}
+                  onEditSale={openEditSaleModal}
                   onDeleteSale={handleDeleteSale}
                   onDownloadTicket={handleDownloadSaleTicketPdf}
                 />
@@ -587,6 +642,7 @@ export default function App() {
                   payments={payments}
                   customers={customers}
                   onOpenNewPayment={() => openPaymentModal(null)}
+                  onEditPayment={openEditPaymentModal}
                   onDeletePayment={handleDeletePayment}
                 />
               )}
@@ -599,8 +655,12 @@ export default function App() {
       <NewSaleModal
         open={saleModalOpen}
         customers={customers}
-        onClose={() => setSaleModalOpen(false)}
-        onSubmit={handleCreateSale}
+        editingSale={editingSale}
+        onClose={() => {
+          setSaleModalOpen(false);
+          setEditingSale(null);
+        }}
+        onSubmit={handleSaveSale}
         onQuickCreateCustomer={() => {
           setEditingCustomer(null);
           setCustomerModalOpen(true);
@@ -611,8 +671,12 @@ export default function App() {
         open={paymentModalOpen}
         customers={customers}
         initialCustomerId={paymentCustomerId}
-        onClose={() => setPaymentModalOpen(false)}
-        onSubmit={handleCreatePayment}
+        editingPayment={editingPayment}
+        onClose={() => {
+          setPaymentModalOpen(false);
+          setEditingPayment(null);
+        }}
+        onSubmit={handleSavePayment}
       />
 
       <CustomerModal
@@ -638,6 +702,8 @@ export default function App() {
           setEditingCustomer(c);
           setCustomerModalOpen(true);
         }}
+        onEditSale={openEditSaleModal}
+        onEditPayment={openEditPaymentModal}
         onDownloadStatementPdf={handleDownloadStatementPdf}
         onDownloadSaleTicketPdf={handleDownloadSaleTicketPdf}
       />

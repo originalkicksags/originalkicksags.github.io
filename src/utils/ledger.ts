@@ -540,6 +540,113 @@ export function reversePaymentFromCustomer(
   return roundMoney(Math.max(0, customer.currentBalance + paymentAmount));
 }
 
+export function computePaymentEditMaxBalance(
+  customer: Customer | null,
+  editingPayment: Payment | null,
+): number {
+  if (!customer) return 0;
+  if (editingPayment && customer.id === editingPayment.customerId) {
+    return roundMoney(Math.max(0, customer.currentBalance + editingPayment.amount));
+  }
+  return roundMoney(Math.max(0, customer.currentBalance));
+}
+
+export interface PaymentBalanceUpdate {
+  paymentId: string;
+  balanceAfter: number;
+  changed: boolean;
+}
+
+export interface CustomerLedgerRecomputeResult {
+  totalPurchases: number;
+  currentBalance: number;
+  paymentBalanceUpdates: PaymentBalanceUpdate[];
+}
+
+export function recomputeCustomerLedger(
+  customer: Customer,
+  previousCustomerSales: Sale[],
+  previousCustomerPayments: Payment[],
+  nextCustomerSales: Sale[],
+  nextCustomerPayments: Payment[],
+): CustomerLedgerRecomputeResult {
+  const prevSalesTotal = roundMoney(
+    previousCustomerSales.reduce((acc, s) => acc + s.total, 0),
+  );
+  const prevCreditTotal = roundMoney(
+    previousCustomerSales.reduce((acc, s) => acc + s.creditAmount, 0),
+  );
+  const prevPaymentsTotal = roundMoney(
+    previousCustomerPayments.reduce((acc, p) => acc + p.amount, 0),
+  );
+
+  const baselinePurchases = roundMoney(Math.max(0, customer.totalPurchases - prevSalesTotal));
+  const prevNetBalance = roundMoney(prevCreditTotal - prevPaymentsTotal);
+  const baselineNetBalance =
+    prevNetBalance >= 0
+      ? roundMoney(Math.max(0, customer.currentBalance - prevNetBalance))
+      : roundMoney(Math.max(0, customer.currentBalance));
+
+  const nextSalesTotal = roundMoney(
+    nextCustomerSales.reduce((acc, s) => acc + s.total, 0),
+  );
+  const totalPurchases = roundMoney(Math.max(0, baselinePurchases + nextSalesTotal));
+
+  type LedgerEvent =
+    | { kind: 'sale'; kindOrder: 0; date: string; createdAtMs: number; id: string; creditAmount: number }
+    | { kind: 'payment'; kindOrder: 1; date: string; createdAtMs: number; id: string; amount: number; previousBalanceAfter: number };
+
+  const events: LedgerEvent[] = [
+    ...nextCustomerSales.map((s) => ({
+      kind: 'sale' as const,
+      kindOrder: 0 as const,
+      date: s.saleDate,
+      createdAtMs: s.createdAtMs,
+      id: s.id,
+      creditAmount: s.creditAmount,
+    })),
+    ...nextCustomerPayments.map((p) => ({
+      kind: 'payment' as const,
+      kindOrder: 1 as const,
+      date: p.paymentDate,
+      createdAtMs: p.createdAtMs,
+      id: p.id,
+      amount: p.amount,
+      previousBalanceAfter: roundMoney(p.balanceAfter),
+    })),
+  ];
+
+  events.sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
+    if (a.kindOrder !== b.kindOrder) return a.kindOrder - b.kindOrder;
+    return a.id.localeCompare(b.id);
+  });
+
+  let runningNet = baselineNetBalance;
+  const paymentBalanceUpdates: PaymentBalanceUpdate[] = [];
+
+  for (const event of events) {
+    if (event.kind === 'sale') {
+      runningNet = roundMoney(runningNet + event.creditAmount);
+    } else {
+      runningNet = roundMoney(runningNet - event.amount);
+      const balanceAfter = roundMoney(Math.max(0, runningNet));
+      paymentBalanceUpdates.push({
+        paymentId: event.id,
+        balanceAfter,
+        changed: balanceAfter !== event.previousBalanceAfter,
+      });
+    }
+  }
+
+  return {
+    totalPurchases,
+    currentBalance: roundMoney(Math.max(0, runningNet)),
+    paymentBalanceUpdates,
+  };
+}
+
 export type CreditHealthStatus = 'al-corriente' | 'con-saldo' | 'limite-excedido';
 
 export function getCustomerCreditStatus(customer: Customer): {

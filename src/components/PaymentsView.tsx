@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, Trash2, Wallet } from 'lucide-react';
+import { Pencil, Search, Trash2, Wallet } from 'lucide-react';
 import type { Customer, Payment, PaymentMethod } from '../types/store';
 import {
   PAYMENT_METHOD_LABELS,
@@ -11,6 +11,7 @@ interface PaymentsViewProps {
   payments: Payment[];
   customers: Customer[];
   onOpenNewPayment: () => void;
+  onEditPayment: (payment: Payment) => void;
   onDeletePayment: (payment: Payment) => void;
 }
 
@@ -18,6 +19,7 @@ export function PaymentsView({
   payments,
   customers,
   onOpenNewPayment,
+  onEditPayment,
   onDeletePayment,
 }: PaymentsViewProps) {
   const [search, setSearch] = useState('');
@@ -189,7 +191,17 @@ export function PaymentsView({
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-end">
+                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    aria-label={`Editar abono de ${payment.customerName}`}
+                    onClick={() => onEditPayment(payment)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    Editar
+                  </button>
+
                   {confirmDeleteId === payment.id ? (
                     <div className="inline-flex items-center gap-2">
                       <button
@@ -284,14 +296,25 @@ export function PaymentsView({
                             </button>
                           </div>
                         ) : (
-                          <button
-                            type="button"
-                            aria-label={`Eliminar abono de ${payment.customerName}`}
-                            onClick={() => setConfirmDeleteId(payment.id)}
-                            className="p-1.5 text-slate-400 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Editar abono de ${payment.customerName}`}
+                              title="Editar abono"
+                              onClick={() => onEditPayment(payment)}
+                              className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Eliminar abono de ${payment.customerName}`}
+                              onClick={() => setConfirmDeleteId(payment.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-700 rounded-md hover:bg-red-50 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>

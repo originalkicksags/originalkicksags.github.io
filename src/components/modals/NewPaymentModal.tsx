@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
-import type { Customer, PaymentMethod } from '../../types/store';
+import type { Customer, Payment, PaymentMethod } from '../../types/store';
 import {
   PAYMENT_METHOD_LABELS,
   SCHEMA_LIMITS,
-  applyPaymentToCustomer,
+  computePaymentEditMaxBalance,
   formatCurrency,
   getTodayDateString,
   roundMoney,
@@ -24,23 +24,32 @@ interface NewPaymentModalProps {
   open: boolean;
   customers: Customer[];
   initialCustomerId: string | null;
+  editingPayment?: Payment | null;
   onClose: () => void;
-  onSubmit: (data: NewPaymentSubmitData, customer: Customer) => Promise<void> | void;
+  onSubmit: (
+    data: NewPaymentSubmitData,
+    customer: Customer,
+    existingPaymentId?: string,
+  ) => Promise<void> | void;
 }
 
 export function NewPaymentModal({
   open,
   customers,
   initialCustomerId,
+  editingPayment = null,
   onClose,
   onSubmit,
 }: NewPaymentModalProps) {
-  const debtors = useMemo(
+  const selectableCustomers = useMemo(
     () =>
       customers
-        .filter((c) => c.currentBalance > 0)
-        .sort((a, b) => b.currentBalance - a.currentBalance),
-    [customers],
+        .filter(
+          (c) =>
+            c.currentBalance > 0 || (editingPayment ? c.id === editingPayment.customerId : false),
+        )
+        .sort((a, b) => b.currentBalance - a.currentBalance || a.name.localeCompare(b.name)),
+    [customers, editingPayment],
   );
 
   const [customerId, setCustomerId] = useState('');
@@ -52,7 +61,18 @@ export function NewPaymentModal({
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (open) {
+    if (!open) return;
+
+    if (editingPayment) {
+      setCustomerId(editingPayment.customerId);
+      setAmountStr(String(editingPayment.amount));
+      setMethod(editingPayment.method);
+      setNote(editingPayment.note);
+      setPaymentDate(editingPayment.paymentDate);
+    } else {
+      const debtors = customers
+        .filter((c) => c.currentBalance > 0)
+        .sort((a, b) => b.currentBalance - a.currentBalance);
       const defaultId =
         initialCustomerId && debtors.some((d) => d.id === initialCustomerId)
           ? initialCustomerId
@@ -62,26 +82,30 @@ export function NewPaymentModal({
       setMethod('efectivo');
       setNote('');
       setPaymentDate(getTodayDateString());
-      setError(null);
-      setSubmitting(false);
     }
-  }, [open, initialCustomerId, debtors]);
+    setError(null);
+    setSubmitting(false);
+    // Intentionally initialize only when modal opens or edited payment changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingPayment, initialCustomerId]);
 
   const selectedCustomer = useMemo(
-    () => debtors.find((c) => c.id === customerId) ?? null,
-    [debtors, customerId],
+    () => selectableCustomers.find((c) => c.id === customerId) ?? null,
+    [selectableCustomers, customerId],
   );
+
+  const maxAvailableBalance = computePaymentEditMaxBalance(selectedCustomer, editingPayment);
 
   const amount = Number.parseFloat(amountStr) || 0;
   const projectedBalance = selectedCustomer
-    ? applyPaymentToCustomer(selectedCustomer, Math.max(0, amount))
+    ? roundMoney(Math.max(0, maxAvailableBalance - Math.max(0, amount)))
     : 0;
 
   if (!open) return null;
 
   const setQuickFraction = (fraction: number) => {
     if (!selectedCustomer) return;
-    const val = roundMoney(selectedCustomer.currentBalance * fraction);
+    const val = roundMoney(maxAvailableBalance * fraction);
     setAmountStr(String(val));
     setError(null);
   };
@@ -89,7 +113,7 @@ export function NewPaymentModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCustomer) {
-      setError('No hay clientes con saldo pendiente.');
+      setError('No hay clientes disponibles para aplicar este abono.');
       return;
     }
 
@@ -101,7 +125,7 @@ export function NewPaymentModal({
         note,
         paymentDate,
       },
-      selectedCustomer.currentBalance,
+      maxAvailableBalance,
     );
 
     if (validationError) {
@@ -122,10 +146,17 @@ export function NewPaymentModal({
           paymentDate,
         },
         selectedCustomer,
+        editingPayment?.id,
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo registrar el abono.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : editingPayment
+            ? 'No se pudo actualizar el abono.'
+            : 'No se pudo registrar el abono.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -145,10 +176,12 @@ export function NewPaymentModal({
               id="new-payment-modal-title"
               className="font-display text-base font-semibold text-slate-900"
             >
-              Registrar abono
+              {editingPayment ? 'Editar abono' : 'Registrar abono'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Aplica un pago parcial o liquidación total al saldo del cliente
+              {editingPayment
+                ? 'Modifica cliente, monto, método o fecha y recalcula los saldos asociados'
+                : 'Aplica un pago parcial o liquidación total al saldo del cliente'}
             </p>
           </div>
           <button
@@ -172,7 +205,7 @@ export function NewPaymentModal({
             </div>
           )}
 
-          {debtors.length === 0 ? (
+          {selectableCustomers.length === 0 ? (
             <div className="py-4 text-center text-sm text-slate-600">
               Ningún cliente tiene saldo pendiente en este momento.
             </div>
@@ -191,19 +224,28 @@ export function NewPaymentModal({
                   }}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                 >
-                  {debtors.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} — Debe {formatCurrency(c.currentBalance)}
-                    </option>
-                  ))}
+                  {selectableCustomers.map((c) => {
+                    const effective = computePaymentEditMaxBalance(c, editingPayment);
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name} — {editingPayment && c.id === editingPayment.customerId
+                          ? `Disponible ${formatCurrency(effective)}`
+                          : `Debe ${formatCurrency(effective)}`}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
               {selectedCustomer && (
-                <div className="py-3 px-4 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-xs">
-                  <span className="text-slate-600">Saldo pendiente actual</span>
-                  <span className="font-mono tabular-nums text-sm font-semibold text-amber-800">
-                    {formatCurrency(selectedCustomer.currentBalance)}
+                <div className="py-3 px-4 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-xs gap-3">
+                  <span className="text-slate-600">
+                    {editingPayment && selectedCustomer.id === editingPayment.customerId
+                      ? 'Saldo antes de este abono'
+                      : 'Saldo pendiente actual'}
+                  </span>
+                  <span className="font-mono tabular-nums text-sm font-semibold text-amber-800 shrink-0">
+                    {formatCurrency(maxAvailableBalance)}
                   </span>
                 </div>
               )}
@@ -302,9 +344,11 @@ export function NewPaymentModal({
                 />
               </div>
 
-              {selectedCustomer && amount > 0 && amount <= selectedCustomer.currentBalance && (
+              {selectedCustomer && amount > 0 && roundMoney(amount) <= maxAvailableBalance && (
                 <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs">
-                  <span className="text-slate-600">Nuevo saldo tras abono</span>
+                  <span className="text-slate-600">
+                    {editingPayment ? 'Nuevo saldo tras guardar' : 'Nuevo saldo tras abono'}
+                  </span>
                   <span className="font-mono tabular-nums text-sm font-semibold text-emerald-700">
                     {formatCurrency(projectedBalance)}
                   </span>
@@ -321,13 +365,17 @@ export function NewPaymentModal({
             >
               Cancelar
             </button>
-            {debtors.length > 0 && (
+            {selectableCustomers.length > 0 && (
               <button
                 type="submit"
                 disabled={submitting}
                 className="px-4 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
-                {submitting ? 'Registrando...' : 'Confirmar abono'}
+                {submitting
+                  ? 'Guardando...'
+                  : editingPayment
+                    ? 'Guardar cambios'
+                    : 'Confirmar abono'}
               </button>
             )}
           </div>

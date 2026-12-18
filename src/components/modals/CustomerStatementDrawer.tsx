@@ -21,6 +21,8 @@ interface CustomerStatementDrawerProps {
   onClose: () => void;
   onOpenPayment: (customerId: string) => void;
   onEditCustomer: (customer: Customer) => void;
+  onEditSale?: (sale: Sale) => void;
+  onEditPayment?: (payment: Payment) => void;
   onDownloadStatementPdf: (customer: Customer) => void;
   onDownloadSaleTicketPdf: (sale: Sale) => void;
 }
@@ -32,6 +34,8 @@ export function CustomerStatementDrawer({
   onClose,
   onOpenPayment,
   onEditCustomer,
+  onEditSale,
+  onEditPayment,
   onDownloadStatementPdf,
   onDownloadSaleTicketPdf,
 }: CustomerStatementDrawerProps) {
@@ -47,6 +51,14 @@ export function CustomerStatementDrawer({
     }
     return map;
   }, [sales]);
+
+  const paymentsById = useMemo(() => {
+    const map = new Map<string, Payment>();
+    for (const p of payments) {
+      map.set(p.id, p);
+    }
+    return map;
+  }, [payments]);
 
   if (!customer) return null;
 
@@ -216,6 +228,10 @@ export function CustomerStatementDrawer({
                     entry.kind === 'sale'
                       ? (salesById.get(entry.id.replace(/^sale_/, '')) ?? null)
                       : null;
+                  const linkedPayment =
+                    entry.kind === 'payment'
+                      ? (paymentsById.get(entry.id.replace(/^payment_/, '')) ?? null)
+                      : null;
                   const saleItems = linkedSale ? getSaleItems(linkedSale) : [];
                   const saleTotals = linkedSale ? getSaleTotals(linkedSale) : null;
                   return (
@@ -300,16 +316,38 @@ export function CustomerStatementDrawer({
                         </div>
                       </div>
 
-                      {linkedSale && (
-                        <div className="pt-2 border-t border-slate-100 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => onDownloadSaleTicketPdf(linkedSale)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
-                          >
-                            <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-                            Ticket PDF
-                          </button>
+                      {(linkedSale || (linkedPayment && onEditPayment)) && (
+                        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5">
+                          {linkedSale && onEditSale && (
+                            <button
+                              type="button"
+                              onClick={() => onEditSale(linkedSale)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                              Editar venta
+                            </button>
+                          )}
+                          {linkedPayment && onEditPayment && (
+                            <button
+                              type="button"
+                              onClick={() => onEditPayment(linkedPayment)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                              Editar abono
+                            </button>
+                          )}
+                          {linkedSale && (
+                            <button
+                              type="button"
+                              onClick={() => onDownloadSaleTicketPdf(linkedSale)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+                            >
+                              <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                              Ticket PDF
+                            </button>
+                          )}
                         </div>
                       )}
                     </article>
@@ -323,6 +361,10 @@ export function CustomerStatementDrawer({
                   const linkedSale =
                     entry.kind === 'sale'
                       ? (salesById.get(entry.id.replace(/^sale_/, '')) ?? null)
+                      : null;
+                  const linkedPayment =
+                    entry.kind === 'payment'
+                      ? (paymentsById.get(entry.id.replace(/^payment_/, '')) ?? null)
                       : null;
                   const saleItems = linkedSale ? getSaleItems(linkedSale) : [];
                   const saleTotals = linkedSale ? getSaleTotals(linkedSale) : null;
@@ -377,15 +419,39 @@ export function CustomerStatementDrawer({
                         {entry.note && (
                           <p className="text-xs text-slate-500 mt-1">{entry.note}</p>
                         )}
-                        {linkedSale && (
-                          <button
-                            type="button"
-                            onClick={() => onDownloadSaleTicketPdf(linkedSale)}
-                            className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-                          >
-                            <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
-                            Descargar ticket PDF
-                          </button>
+                        {(linkedSale || (linkedPayment && onEditPayment)) && (
+                          <div className="mt-2 flex flex-wrap items-center gap-3">
+                            {linkedSale && (
+                              <button
+                                type="button"
+                                onClick={() => onDownloadSaleTicketPdf(linkedSale)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                              >
+                                <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                                Descargar ticket PDF
+                              </button>
+                            )}
+                            {linkedSale && onEditSale && (
+                              <button
+                                type="button"
+                                onClick={() => onEditSale(linkedSale)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                Editar venta
+                              </button>
+                            )}
+                            {linkedPayment && onEditPayment && (
+                              <button
+                                type="button"
+                                onClick={() => onEditPayment(linkedPayment)}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                Editar abono
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
 

@@ -9,6 +9,7 @@ import {
   buildCustomerWhatsAppUrl,
   computeDashboardMetrics,
   computeMultiItemSaleSummary,
+  computePaymentEditMaxBalance,
   computeSaleAmounts,
   computeSaleItemAmounts,
   getCustomerCreditStatus,
@@ -16,6 +17,7 @@ import {
   getSaleTotals,
   isAllowedUserEmail,
   normalizeWhatsAppPhone,
+  recomputeCustomerLedger,
   reversePaymentFromCustomer,
   reverseSaleFromCustomer,
   validateCustomerInput,
@@ -552,4 +554,209 @@ test('getSaleItems, buildCategoryBreakdown, and WhatsApp formatting handle multi
   assert.ok(msg.includes('2x Hoodie Streetwear'));
   assert.ok(msg.includes('Desc. -$300.00'));
 });
+
+test('recomputeCustomerLedger recalculates balance, totalPurchases, and all payment balanceAfter values on sale edit', () => {
+  const customer: Customer = {
+    ...baseCustomer,
+    id: 'c1',
+    currentBalance: 300,
+    totalPurchases: 1200,
+  };
+  const s1: Sale = {
+    id: 's1',
+    ownerId: 'demo',
+    concept: 'Nike Dunk',
+    category: 'tenis',
+    quantity: 1,
+    unitPrice: 1200,
+    total: 1200,
+    paymentType: 'credito',
+    paymentMethod: 'efectivo',
+    downPayment: 200,
+    creditAmount: 1000,
+    customerId: 'c1',
+    customerName: 'Sofía Ramírez',
+    saleDate: '2026-12-01',
+    createdAtMs: 1000,
+  };
+  const p1: Payment = {
+    id: 'p1',
+    ownerId: 'demo',
+    customerId: 'c1',
+    customerName: 'Sofía Ramírez',
+    amount: 400,
+    method: 'efectivo',
+    note: 'Abono 1',
+    paymentDate: '2026-12-05',
+    balanceAfter: 600,
+    createdAtMs: 2000,
+  };
+  const p2: Payment = {
+    id: 'p2',
+    ownerId: 'demo',
+    customerId: 'c1',
+    customerName: 'Sofía Ramírez',
+    amount: 300,
+    method: 'transferencia',
+    note: 'Abono 2',
+    paymentDate: '2026-12-10',
+    balanceAfter: 300,
+    createdAtMs: 3000,
+  };
+
+  // Edit s1: price increased to 1700, downPayment stayed 200 -> creditAmount becomes 1500
+  const editedS1: Sale = { ...s1, unitPrice: 1700, total: 1700, creditAmount: 1500 };
+  const result = recomputeCustomerLedger(customer, [s1], [p1, p2], [editedS1], [p1, p2]);
+
+  assert.equal(result.totalPurchases, 1700);
+  assert.equal(result.currentBalance, 800);
+  assert.deepEqual(result.paymentBalanceUpdates, [
+    { paymentId: 'p1', balanceAfter: 1100, changed: true },
+    { paymentId: 'p2', balanceAfter: 800, changed: true },
+  ]);
+});
+
+test('recomputeCustomerLedger handles payment edits, date reordering, and deletion accurately', () => {
+  const customer: Customer = {
+    ...baseCustomer,
+    id: 'c1',
+    currentBalance: 0,
+    totalPurchases: 1000,
+  };
+  const s1: Sale = {
+    id: 's1',
+    ownerId: 'demo',
+    concept: 'Air Max',
+    category: 'tenis',
+    quantity: 1,
+    unitPrice: 1000,
+    total: 1000,
+    paymentType: 'credito',
+    paymentMethod: 'efectivo',
+    downPayment: 0,
+    creditAmount: 1000,
+    customerId: 'c1',
+    customerName: 'Sofía Ramírez',
+    saleDate: '2026-12-01',
+    createdAtMs: 1000,
+  };
+  const p1: Payment = {
+    id: 'p1',
+    ownerId: 'demo',
+    customerId: 'c1',
+    customerName: 'Sofía Ramírez',
+    amount: 400,
+    method: 'efectivo',
+    note: '',
+    paymentDate: '2026-12-05',
+    balanceAfter: 600,
+    createdAtMs: 2000,
+  };
+  const p2: Payment = {
+    id: 'p2',
+    ownerId: 'demo',
+    customerId: 'c1',
+    customerName: 'Sofía Ramírez',
+    amount: 600,
+    method: 'efectivo',
+    note: 'Liquida',
+    paymentDate: '2026-12-10',
+    balanceAfter: 0,
+    createdAtMs: 3000,
+  };
+
+  // Even when customer balance is $0, editing p2 allows up to $600 and editing p1 allows up to $400
+  assert.equal(computePaymentEditMaxBalance(customer, p2), 600);
+  assert.equal(computePaymentEditMaxBalance(customer, p1), 400);
+
+  // Reduce p1 from 400 to 250 and move p2 before p1 -> balance becomes 150, snapshots recalculate
+  const editedP1: Payment = { ...p1, amount: 250 };
+  const edited = recomputeCustomerLedger(customer, [s1], [p1, p2], [s1], [editedP1, p2]);
+  assert.equal(edited.currentBalance, 150);
+  assert.deepEqual(edited.paymentBalanceUpdates, [
+    { paymentId: 'p1', balanceAfter: 750, changed: true },
+    { paymentId: 'p2', balanceAfter: 150, changed: true },
+  ]);
+
+  // Delete p1 -> p2 balanceAfter shifts from 0 to 400
+  const deleted = recomputeCustomerLedger(customer, [s1], [p1, p2], [s1], [p2]);
+  assert.equal(deleted.currentBalance, 400);
+  assert.deepEqual(deleted.paymentBalanceUpdates, [
+    { paymentId: 'p2', balanceAfter: 400, changed: true },
+  ]);
+});
+
+test('recomputeCustomerLedger handles sale reassignment between two customers and date before payment', () => {
+  const custA: Customer = {
+    ...baseCustomer,
+    id: 'cA',
+    name: 'Cliente A',
+    currentBalance: 600,
+    totalPurchases: 1000,
+  };
+  const custB: Customer = {
+    ...baseCustomer,
+    id: 'cB',
+    name: 'Cliente B',
+    currentBalance: 0,
+    totalPurchases: 0,
+  };
+  const sale: Sale = {
+    id: 's1',
+    ownerId: 'demo',
+    concept: 'Jordan 1',
+    category: 'tenis',
+    quantity: 1,
+    unitPrice: 1000,
+    total: 1000,
+    paymentType: 'credito',
+    paymentMethod: 'efectivo',
+    downPayment: 0,
+    creditAmount: 1000,
+    customerId: 'cA',
+    customerName: 'Cliente A',
+    saleDate: '2026-12-01',
+    createdAtMs: 1000,
+  };
+  const payA: Payment = {
+    id: 'pA',
+    ownerId: 'demo',
+    customerId: 'cA',
+    customerName: 'Cliente A',
+    amount: 400,
+    method: 'efectivo',
+    note: '',
+    paymentDate: '2026-12-05',
+    balanceAfter: 600,
+    createdAtMs: 2000,
+  };
+
+  // Reassign sale from cA to cB
+  const movedSale: Sale = { ...sale, customerId: 'cB', customerName: 'Cliente B' };
+  const resA = recomputeCustomerLedger(custA, [sale], [payA], [], [payA]);
+  const resB = recomputeCustomerLedger(custB, [], [], [movedSale], []);
+
+  assert.equal(resA.totalPurchases, 0);
+  assert.equal(resA.currentBalance, 0);
+  assert.deepEqual(resA.paymentBalanceUpdates, [
+    { paymentId: 'pA', balanceAfter: 0, changed: true },
+  ]);
+
+  assert.equal(resB.totalPurchases, 1000);
+  assert.equal(resB.currentBalance, 1000);
+
+  // Move saleDate after paymentDate on cA -> net currentBalance remains 600 (1000 - 400)
+  const backdatedPayResult = recomputeCustomerLedger(
+    custA,
+    [sale],
+    [payA],
+    [{ ...sale, saleDate: '2026-12-10' }],
+    [payA],
+  );
+  assert.equal(backdatedPayResult.currentBalance, 600);
+  assert.deepEqual(backdatedPayResult.paymentBalanceUpdates, [
+    { paymentId: 'pA', balanceAfter: 0, changed: true },
+  ]);
+});
+
 
