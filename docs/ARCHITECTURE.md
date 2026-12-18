@@ -80,5 +80,6 @@ Los documentos se construyen completamente en el navegador con `jsPDF` y se desc
 
 ## 5. Estrategia de interfaz responsiva
 
-- **Vista móvil (`< 768px` / `md:hidden`)**: todos los listados (saldos prioritarios y movimientos en `DashboardView`, historial en `SalesView`, directorio en `CustomersView`, abonos en `PaymentsView` y movimientos en `CustomerStatementDrawer`) se muestran como **tarjetas independientes** sobre el fondo `#F8F9FA`, con barra inferior fija de 4 secciones en `Sidebar.tsx`.
-- **Vista escritorio (`>= 768px` / `hidden md:block`)**: los registros se presentan en tablas densas o listas divididas de una sola elevación (`border-slate-200`) acompañadas de barra lateral fija en `lg+`.
+- **Vista móvil y tablet (`< 1280px` / `xl:hidden`)**: todos los registros (saldos prioritarios y movimientos en `DashboardView`, historial en `SalesView`, directorio en `CustomersView`, abonos en `PaymentsView` y movimientos en `CustomerStatementDrawer`) se muestran como **tarjetas independientes de altura dinámica** (`items-start`) adaptadas al ancho de pantalla (`grid-cols-1` en móvil y `md:grid-cols-2` en tablet) sobre el fondo `#F8F9FA`, acompañadas de barra inferior fija en `< lg`.
+- **Vista PC / escritorio (`>= 1280px` / `hidden xl:block`)**: los registros se presentan en tablas densas o listas divididas de una sola elevación (`border-slate-200`) acompañadas de barra lateral fija.
+

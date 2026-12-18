@@ -347,8 +347,8 @@ export function DashboardView({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Top Debtors */}
         <section className="xl:col-span-6">
-          {/* Mobile Header + Standalone Cards */}
-          <div className="md:hidden space-y-3">
+          {/* Mobile & Tablet Header + Standalone Cards */}
+          <div className="xl:hidden space-y-3">
             <div className="flex items-center justify-between gap-3 px-0.5">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-900">
@@ -373,7 +373,7 @@ export function DashboardView({
                 Todos tus clientes están al corriente con saldo en $0.00.
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {topDebtors.map((customer) => {
                   const health = getCustomerCreditStatus(customer);
                   return (
@@ -437,7 +437,7 @@ export function DashboardView({
           </div>
 
           {/* Desktop Divided List Panel */}
-          <div className="hidden md:flex bg-white border border-slate-200 rounded-xl overflow-hidden flex-col h-full">
+          <div className="hidden xl:flex bg-white border border-slate-200 rounded-xl overflow-hidden flex-col h-full">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-900">
@@ -521,8 +521,8 @@ export function DashboardView({
 
         {/* Recent Activity Feed */}
         <section className="xl:col-span-6">
-          {/* Mobile Header + Standalone Cards */}
-          <div className="md:hidden space-y-3">
+          {/* Mobile & Tablet Header + Standalone Cards */}
+          <div className="xl:hidden space-y-3">
             <div className="flex items-center justify-between gap-3 px-0.5">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-900">
@@ -547,7 +547,7 @@ export function DashboardView({
                 Aún no hay movimientos registrados.
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                 {recentActivity.map((item) => (
                   <article
                     key={item.id}
@@ -587,7 +587,7 @@ export function DashboardView({
           </div>
 
           {/* Desktop Divided List Panel */}
-          <div className="hidden md:flex bg-white border border-slate-200 rounded-xl overflow-hidden flex-col h-full">
+          <div className="hidden xl:flex bg-white border border-slate-200 rounded-xl overflow-hidden flex-col h-full">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
               <div>
                 <h3 className="font-display text-sm font-semibold text-slate-900">

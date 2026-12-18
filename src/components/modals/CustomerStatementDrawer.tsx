@@ -209,8 +209,8 @@ export function CustomerStatementDrawer({
             </div>
           ) : (
             <>
-              {/* Mobile Cards */}
-              <div className="md:hidden space-y-2.5 p-4 bg-[#F8F9FA]">
+              {/* Mobile & Tablet Cards */}
+              <div className="xl:hidden grid grid-cols-1 gap-2.5 p-4 bg-[#F8F9FA]">
                 {entries.map((entry) => {
                   const linkedSale =
                     entry.kind === 'sale'
@@ -318,7 +318,7 @@ export function CustomerStatementDrawer({
               </div>
 
               {/* Desktop Divided List */}
-              <div className="hidden md:block divide-y divide-slate-200">
+              <div className="hidden xl:block divide-y divide-slate-200">
                 {entries.map((entry) => {
                   const linkedSale =
                     entry.kind === 'sale'

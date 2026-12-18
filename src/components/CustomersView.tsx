@@ -174,8 +174,8 @@ export function CustomersView({
         </section>
       ) : (
         <>
-          {/* Mobile Cards */}
-          <div className="md:hidden space-y-3">
+          {/* Mobile & Tablet Cards */}
+          <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
             {filteredCustomers.map((customer) => {
               const health = getCustomerCreditStatus(customer);
               const whatsappUrl = buildCustomerWhatsAppUrl(customer, sales, payments);
@@ -341,7 +341,7 @@ export function CustomersView({
           </div>
 
           {/* Desktop Table */}
-          <section className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <section className="hidden xl:block bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>

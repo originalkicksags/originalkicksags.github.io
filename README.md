@@ -30,7 +30,7 @@ Sitio publicado: [`https://originalkicksags.github.io/`](https://originalkicksag
 - **Generación de PDF en el navegador (`src/utils/pdfGenerator.ts`)**:
   - **Estado de cuenta en PDF** (formato Carta): resumen financiero, barra de progreso de pago, tabla de compras con detalle por artículo/descuento y tabla de abonos.
   - **Ticket de venta en PDF** (formato térmico de 80 mm con altura dinámica): folio, fecha, cliente, artículos individuales, descuentos por producto, subtotal, total y desglose de crédito.
-- **Diseño responsivo**: tarjetas independientes en vista móvil (`< md`) y tablas o listas estructuradas en vista de escritorio (`md+`).
+- **Diseño responsivo**: tarjetas independientes de altura dinámica en vista móvil y tablet (`< xl`) y tablas o listas estructuradas en vista de escritorio (`xl+`).
 
 ---
 

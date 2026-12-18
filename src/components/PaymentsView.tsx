@@ -74,7 +74,7 @@ export function PaymentsView({
           </p>
           <p className="text-xs text-slate-500 mt-1">Total activo en cuentas de clientes</p>
         </div>
-        <div className="p-5 flex items-center justify-between gap-4">
+        <div className="p-5 flex flex-col justify-between gap-3 xl:flex-row xl:items-center">
           <div>
             <p className="text-xs font-medium text-slate-500">Cobro rápido</p>
             <p className="text-xs text-slate-600 mt-1">
@@ -85,7 +85,7 @@ export function PaymentsView({
             type="button"
             disabled={!hasDebtors}
             onClick={onOpenNewPayment}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start xl:self-auto disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
             Registrar abono
@@ -147,8 +147,8 @@ export function PaymentsView({
         </section>
       ) : (
         <>
-          {/* Mobile Cards */}
-          <div className="md:hidden space-y-3">
+          {/* Mobile & Tablet Cards */}
+          <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
             {filteredPayments.map((payment) => (
               <article
                 key={payment.id}
@@ -227,7 +227,7 @@ export function PaymentsView({
           </div>
 
           {/* Desktop Table */}
-          <section className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <section className="hidden xl:block bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>

@@ -180,8 +180,8 @@ export function SalesView({
         </section>
       ) : (
         <>
-          {/* Mobile Cards */}
-          <div className="md:hidden space-y-3">
+          {/* Mobile & Tablet Cards */}
+          <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
             {filteredSales.map((sale) => {
               const items = getSaleItems(sale);
               const totals = getSaleTotals(sale);
@@ -370,7 +370,7 @@ export function SalesView({
           </div>
 
           {/* Desktop Table */}
-          <section className="hidden md:block bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <section className="hidden xl:block bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
